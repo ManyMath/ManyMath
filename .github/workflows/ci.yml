@@ -10,5 +10,5 @@ jobs:
         run: |
           echo '::error::This editor branch uses public pins; public CI still requires owner qualification.'
           echo 'Review docs/integration-boundaries.md and source-disclosure qualifications, then port the current .gitea validation lanes to public CI.'
-          echo 'The old sibling-based workflow is retained only as docs/legacy-ci-github.yml; do not restore its checkout or shared-cache behavior.'
+          echo 'The old sibling-based workflow is retained only as docs/history/legacy-ci-github.yml; do not restore its checkout or shared-cache behavior.'
           exit 1

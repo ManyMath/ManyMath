@@ -34,5 +34,5 @@ The additional optional review workspace and its integration fixtures are absent
 
 Private Gitea validation is in `.gitea/workflows/ci.yml`. GitHub's workflow remains
 an owner-operated handoff, not a claim that public CI has been qualified. The
-historical sibling-checkout workflow in `docs/legacy-ci-github.yml` is inert;
+historical sibling-checkout workflow in `docs/history/legacy-ci-github.yml` is inert;
 do not restore its shared-cache/toolchain mutation behavior.

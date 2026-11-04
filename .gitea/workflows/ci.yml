@@ -37,6 +37,7 @@ jobs:
           python3 --version
       - name: Resolve and verify exact dependencies and fixtures
         run: |
+          python3 tool/check_integration_lock.py
           flutter pub get --enforce-lockfile
           python3 tool/integration.py
           python3 -m unittest discover -s tool/tests -v

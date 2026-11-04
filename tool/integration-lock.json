@@ -4,11 +4,13 @@
   "dependencies": {
     "ratex": {
       "source": "hosted",
-      "version": "0.0.1"
+      "version": "0.0.1",
+      "sha256": "adbeff37beafebf518dd429352ce29dcda0220478eac77d3da76d515381315ec"
     },
     "ratex_dart": {
       "source": "hosted",
-      "version": "0.0.1"
+      "version": "0.0.1",
+      "sha256": "2c4058672c0caf3242283b55058c10673527c5c6c9d19081592b2836ec0ebbe5"
     },
     "manyui": {
       "repository": "https://github.com/ManyMath/ManyUI.git",
