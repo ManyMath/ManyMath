@@ -161,12 +161,6 @@ class _EditorToolbarState extends State<EditorToolbar> {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      MIcon(
-                        MIconData.plus,
-                        size: 14,
-                        excludeFromSemantics: true,
-                      ),
-                      SizedBox(width: 6),
                       Text('Insert'),
                       SizedBox(width: 3),
                       MIcon(

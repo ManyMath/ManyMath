@@ -3,6 +3,8 @@ import 'package:manyui/manyui.dart';
 
 import 'formula_check.dart';
 
+/// The list of formula problems under the source pane. The editor shows it
+/// only while [issues] is non-empty.
 class ErrorPanel extends StatelessWidget {
   const ErrorPanel({
     required this.issues,
@@ -20,7 +22,6 @@ class ErrorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = MTheme.of(context);
-    final hasIssues = issues.isNotEmpty;
     return ColoredBox(
       color: theme.colors.muted,
       child: Column(
@@ -31,18 +32,11 @@ class ErrorPanel extends StatelessWidget {
           Semantics(
             expanded: expanded,
             child: MListTile(
-              semanticLabel: hasIssues
-                  ? 'Problems panel, ${issues.length} problems'
-                  : 'Problems panel, none',
+              semanticLabel: 'Problems panel, ${issues.length} problems',
               title: Text(
-                hasIssues
-                    ? 'Problem${issues.length == 1 ? '' : 's'} '
-                          '(${issues.length})'
-                    : 'No problems',
+                'Problem${issues.length == 1 ? '' : 's'} (${issues.length})',
                 style: theme.typography.caption.copyWith(
-                  color: hasIssues
-                      ? theme.colors.destructive
-                      : theme.colors.mutedForeground,
+                  color: theme.colors.destructive,
                 ),
               ),
               trailing: MIcon(
@@ -54,7 +48,7 @@ class ErrorPanel extends StatelessWidget {
               onTap: onToggle,
             ),
           ),
-          if (expanded && hasIssues)
+          if (expanded)
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 168),
               child: ListView.builder(

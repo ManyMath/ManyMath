@@ -32,35 +32,78 @@ const double documentBrowserBreakpoint = 1100;
 const double minPreviewZoom = 0.7;
 const double maxPreviewZoom = 3.0;
 
-/// Choices for the source pane's font dropdown. The default is the bundled
-/// brand code face, which renders identically on every host; the rest are
-/// system faces for users who prefer their own.
-const List<String> sourceFontFamilies = <String>[
-  'JetBrains Mono',
-  'ui-monospace',
-  'monospace',
-  'Menlo',
-  'Consolas',
-  'Courier New',
-];
+/// The source font choices that render on [platform]: the bundled brand
+/// code face, which looks the same everywhere, then faces the host ships.
+/// A web build draws text only with the fonts bundled in the app, so it
+/// offers no host faces at all.
+List<String> sourceFontFamiliesFor(
+  TargetPlatform platform, {
+  required bool web,
+}) {
+  if (web) return const <String>[monoFontFamily];
+  return switch (platform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => const <String>[
+      monoFontFamily,
+      'Menlo',
+      'Courier New',
+    ],
+    TargetPlatform.windows => const <String>[
+      monoFontFamily,
+      'Consolas',
+      'Courier New',
+    ],
+    _ => const <String>[monoFontFamily, systemMonospaceFamily],
+  };
+}
 
-/// Choices for the preview pane's font dropdown. Latin Modern Roman and
-/// JetBrains Mono are bundled, so they render the same everywhere; the
-/// generic families they replace relied on host fonts the web build cannot
-/// resolve.
-const List<String> previewFontFamilies = <String>[
-  'Latin Modern Roman',
-  'Georgia',
-  'Times New Roman',
-  'Noto Serif',
-  'JetBrains Mono',
-];
+/// The generic family the host resolves to its own monospace face. It is a
+/// keyword rather than a face name, so the menu shows [fontLabel]. Only
+/// fontconfig (Linux) and Android resolve it; elsewhere it would fall back.
+const String systemMonospaceFamily = 'monospace';
+
+/// The generic serif family, resolved the same way as
+/// [systemMonospaceFamily].
+const String systemSerifFamily = 'serif';
+
+/// The menu label for a font family.
+String fontLabel(String family) => switch (family) {
+  systemMonospaceFamily => 'System monospace',
+  systemSerifFamily => 'System serif',
+  _ => family,
+};
+
+/// The preview font choices that render on [platform]. Latin Modern Roman
+/// and JetBrains Mono are bundled, so they render the same everywhere;
+/// host faces are offered only where the host ships them, and never on the
+/// web, where the app cannot reach them.
+List<String> previewFontFamiliesFor(
+  TargetPlatform platform, {
+  required bool web,
+}) {
+  if (web) return const <String>['Latin Modern Roman', monoFontFamily];
+  return switch (platform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.iOS ||
+    TargetPlatform.windows => const <String>[
+      'Latin Modern Roman',
+      'Georgia',
+      'Times New Roman',
+      monoFontFamily,
+    ],
+    _ => const <String>[
+      'Latin Modern Roman',
+      systemSerifFamily,
+      monoFontFamily,
+    ],
+  };
+}
+
 const Duration autoRenderDelay = Duration(milliseconds: 350);
 
 typedef _ParsedDocument = ({
   List<DocBlock> blocks,
   String macroPreamble,
-  ({int words, int formulas}) counts,
+  int words,
 });
 
 _ParsedDocument _parseDocument(String source) {
@@ -68,7 +111,7 @@ _ParsedDocument _parseDocument(String source) {
   return (
     blocks: blocks,
     macroPreamble: extractMacroPreamble(source),
-    counts: countDocument(blocks),
+    words: countDocument(blocks).words,
   );
 }
 
@@ -117,7 +160,9 @@ class _EditorPageState extends State<EditorPage>
   List<DocBlock> _blocks = const <DocBlock>[];
   String _macroPreamble = '';
   List<FormulaIssue> _issues = const <FormulaIssue>[];
-  ({int words, int formulas}) _counts = (words: 0, formulas: 0);
+
+  /// Words in the rendered document; null until the first render.
+  int? _wordCount;
   EditorSurface _compactSurface = EditorSurface.source;
   bool _engineLoading = true;
   bool _engineReady = false;
@@ -136,15 +181,22 @@ class _EditorPageState extends State<EditorPage>
   double _previewZoom = 1;
   PreviewLayout _previewLayout = PreviewLayout.continuous;
   PageSize _pageSize = PageSize.usLetter;
-  String _sourceFontFamily = sourceFontFamilies.first;
-  String _previewFontFamily = previewFontFamilies.first;
+  final List<String> _sourceFonts = sourceFontFamiliesFor(
+    defaultTargetPlatform,
+    web: kIsWeb,
+  );
+  final List<String> _previewFonts = previewFontFamiliesFor(
+    defaultTargetPlatform,
+    web: kIsWeb,
+  );
+  late String _sourceFontFamily = _sourceFonts.first;
+  late String _previewFontFamily = _previewFonts.first;
   bool _documentsMinimized = false;
   bool _sourceMinimized = false;
   bool _previewMinimized = false;
   final GlobalKey _previewPaneKey = GlobalKey();
   Timer? _autoRenderTimer;
   int _renderGeneration = 0;
-  int? _lastRenderMilliseconds;
   var _saveRevision = 0;
 
   DocumentStore get store => widget.store;
@@ -303,7 +355,6 @@ class _EditorPageState extends State<EditorPage>
     _autoRenderTimer = null;
     final generation = ++_renderGeneration;
     final source = _source.text;
-    final stopwatch = Stopwatch()..start();
 
     // Flutter's compute() uses the current event loop on web, but runs this
     // pure parsing phase in an isolate on native. Auto render reaches this
@@ -329,7 +380,6 @@ class _EditorPageState extends State<EditorPage>
     if (!mounted || generation != _renderGeneration || source != _source.text) {
       return;
     }
-    stopwatch.stop();
     setState(() {
       // Open the panel when problems appear and close it when they are
       // gone, but leave it as the reader set it while problems persist
@@ -343,9 +393,8 @@ class _EditorPageState extends State<EditorPage>
       _blocks = parsed.blocks;
       _macroPreamble = parsed.macroPreamble;
       _issues = issues;
-      _counts = parsed.counts;
+      _wordCount = parsed.words;
       _changesPending = false;
-      _lastRenderMilliseconds = stopwatch.elapsedMilliseconds;
     });
   }
 
@@ -697,14 +746,16 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 
-  String get _renderStatus {
+  /// The preview state worth a header badge, or null once the preview shows
+  /// the current source without problems.
+  String? get _renderStatus {
     if (_engineLoading) return 'Loading engine';
     if (_engineError != null) return 'Renderer unavailable';
     if (_changesPending) return 'Changes pending';
     if (_issues.isNotEmpty) {
       return '${_issues.length} problem${_issues.length == 1 ? '' : 's'}';
     }
-    return 'Rendered';
+    return null;
   }
 
   @override
@@ -728,6 +779,7 @@ class _EditorPageState extends State<EditorPage>
       ),
       _ => (MIconData.moon, manyMathNightRed, 'Use light theme'),
     };
+    final renderStatus = _renderStatus;
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -763,18 +815,20 @@ class _EditorPageState extends State<EditorPage>
             compactBreakpoint: 780,
             subtitle: _document.name,
             leading: const ExcludeSemantics(child: ManyMathMark()),
-            status: Semantics(
-              container: true,
-              liveRegion: true,
-              label: 'Preview status: $_renderStatus',
-              excludeSemantics: true,
-              child: MBadge(
-                variant: _engineError == null && _issues.isEmpty
-                    ? MBadgeVariant.secondary
-                    : MBadgeVariant.destructive,
-                child: Text(_renderStatus),
-              ),
-            ),
+            status: renderStatus == null
+                ? null
+                : Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: 'Preview status: $renderStatus',
+                    excludeSemantics: true,
+                    child: MBadge(
+                      variant: _engineError == null && _issues.isEmpty
+                          ? MBadgeVariant.secondary
+                          : MBadgeVariant.destructive,
+                      child: Text(renderStatus),
+                    ),
+                  ),
             actions: <Widget>[
               MIconButton(
                 icon: MIconData.folder,
@@ -853,7 +907,6 @@ class _EditorPageState extends State<EditorPage>
                       width: 52,
                       child: _MinimizedPane(
                         title: 'Documents',
-                        icon: MIconData.folder,
                         onExpand: _toggleDocumentsMinimized,
                       ),
                     ),
@@ -893,17 +946,10 @@ class _EditorPageState extends State<EditorPage>
             },
           ),
           footer: _StatusBar(
-            counts: _counts,
-            // Characters as readers count them, not UTF-16 units: an emoji
-            // or a math alphanumeric is one.
-            characterCount: _source.text.runes.length,
-            renderMilliseconds: _lastRenderMilliseconds,
+            wordCount: _wordCount,
             saving: _saving,
             saveError: _saveError,
             persistentStorage: widget.persistentStorage,
-            issueCount: _issues.length,
-            onToggleProblems: () =>
-                setState(() => _problemsExpanded = !_problemsExpanded),
           ),
         ),
       ),
@@ -954,7 +1000,6 @@ class _EditorPageState extends State<EditorPage>
             width: 52,
             child: _MinimizedPane(
               title: 'Source',
-              icon: MIconData.fileText,
               onExpand: _toggleSourceMinimized,
             ),
           ),
@@ -963,7 +1008,6 @@ class _EditorPageState extends State<EditorPage>
             width: 52,
             child: _MinimizedPane(
               title: 'Preview',
-              icon: MIconData.fileText,
               onExpand: _togglePreviewMinimized,
             ),
           ),
@@ -979,7 +1023,6 @@ class _EditorPageState extends State<EditorPage>
             width: 52,
             child: _MinimizedPane(
               title: 'Source',
-              icon: MIconData.fileText,
               onExpand: _toggleSourceMinimized,
             ),
           ),
@@ -999,7 +1042,6 @@ class _EditorPageState extends State<EditorPage>
             width: 52,
             child: _MinimizedPane(
               title: 'Preview',
-              icon: MIconData.fileText,
               onExpand: _togglePreviewMinimized,
             ),
           ),
@@ -1038,37 +1080,35 @@ class _EditorPageState extends State<EditorPage>
         children: <Widget>[
           _PaneHeader(
             title: 'Source',
-            subtitle: texFileName(_document.name),
             actions: <Widget>[
-              SizedBox(
-                width: 150,
-                child: MSelect<String>(
-                  semanticLabel: 'Source font',
-                  initialValue: _sourceFontFamily,
-                  style: const MSelectStyleDelta(minHeight: 32),
-                  items: <MSelectItem<String>>[
-                    for (final family in sourceFontFamilies)
-                      MSelectItem(value: family, label: family),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _sourceFontFamily = value);
-                    }
-                  },
+              // A single choice is no choice: the web build has one face.
+              if (_sourceFonts.length > 1)
+                SizedBox(
+                  width: 150,
+                  child: MSelect<String>(
+                    semanticLabel: 'Source font',
+                    initialValue: _sourceFontFamily,
+                    style: const MSelectStyleDelta(minHeight: 32),
+                    items: <MSelectItem<String>>[
+                      for (final family in _sourceFonts)
+                        MSelectItem(value: family, label: fontLabel(family)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _sourceFontFamily = value);
+                      }
+                    },
+                  ),
                 ),
-              ),
-              MIconButton(
-                icon: MIconData.chevronLeft,
-                label: 'Minimize source',
-                size: MButtonSize.xs,
-                onPressed: _toggleSourceMinimized,
-              ),
-              MIconButton(
-                icon: MIconData.copy,
-                label: 'Copy LaTeX source',
-                size: MButtonSize.xs,
-                onPressed: _copySource,
-              ),
+              // Panes fold only in the split layout; the compact layout
+              // switches between them instead.
+              if (showMaximize)
+                MIconButton(
+                  icon: MIconData.chevronLeft,
+                  label: 'Minimize source',
+                  size: MButtonSize.xs,
+                  onPressed: _toggleSourceMinimized,
+                ),
               if (showMaximize)
                 MIconButton(
                   icon: _sourceMaximized
@@ -1129,7 +1169,7 @@ class _EditorPageState extends State<EditorPage>
               ),
             ),
           ),
-          if (_issues.isNotEmpty || MediaQuery.sizeOf(context).height >= 500)
+          if (_issues.isNotEmpty)
             ErrorPanel(
               issues: _issues,
               expanded: _problemsExpanded,
@@ -1155,6 +1195,7 @@ class _EditorPageState extends State<EditorPage>
         platformDark: platformDark,
       ),
       previewFont: _previewFontFamily,
+      previewFonts: _previewFonts,
       onPreviewFontChanged: (value) =>
           setState(() => _previewFontFamily = value),
       previewLayout: _previewLayout,
@@ -1265,15 +1306,15 @@ class _FileMenuState extends State<_FileMenu> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _item('New document', MIconData.plus, widget.onCreate, close),
-            _item('Rename', MIconData.edit, widget.onRename, close),
-            _item('Duplicate', MIconData.copy, widget.onDuplicate, close),
-            _item('Import .tex', MIconData.folder, widget.onImport, close),
-            _item('Export .tex', MIconData.fileText, widget.onExport, close),
-            _item('Print / PDF…', MIconData.fileText, widget.onPrint, close),
-            _item('Copy source', MIconData.copy, widget.onCopy, close),
+            _item('New document', widget.onCreate, close),
+            _item('Rename', widget.onRename, close),
+            _item('Duplicate', widget.onDuplicate, close),
+            _item('Import .tex', widget.onImport, close),
+            _item('Export .tex', widget.onExport, close),
+            _item('Print / PDF…', widget.onPrint, close),
+            _item('Copy source', widget.onCopy, close),
             const MDivider(),
-            _item('About ManyMath', MIconData.info, widget.onAbout, close),
+            _item('About ManyMath', widget.onAbout, close),
           ],
         ),
       ),
@@ -1281,14 +1322,8 @@ class _FileMenuState extends State<_FileMenu> {
     );
   }
 
-  Widget _item(
-    String label,
-    MIconData icon,
-    VoidCallback action,
-    VoidCallback close,
-  ) {
+  Widget _item(String label, VoidCallback action, VoidCallback close) {
     return MListTile(
-      leading: MIcon(icon, size: 15, excludeFromSemantics: true),
       title: Text(label),
       onTap: () {
         close();
@@ -1301,12 +1336,12 @@ class _FileMenuState extends State<_FileMenu> {
 class _PaneHeader extends StatelessWidget {
   const _PaneHeader({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.actions = const <Widget>[],
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final List<Widget> actions;
 
   @override
@@ -1322,7 +1357,7 @@ class _PaneHeader extends StatelessWidget {
             const SizedBox(width: 9),
             Expanded(
               child: Text(
-                subtitle,
+                subtitle ?? '',
                 style: theme.typography.caption.copyWith(
                   color: theme.colors.mutedForeground,
                 ),
@@ -1339,14 +1374,9 @@ class _PaneHeader extends StatelessWidget {
 }
 
 class _MinimizedPane extends StatelessWidget {
-  const _MinimizedPane({
-    required this.title,
-    required this.icon,
-    required this.onExpand,
-  });
+  const _MinimizedPane({required this.title, required this.onExpand});
 
   final String title;
-  final MIconData icon;
   final VoidCallback onExpand;
 
   @override
@@ -1364,23 +1394,11 @@ class _MinimizedPane extends StatelessWidget {
           onTap: onExpand,
           child: ColoredBox(
             color: theme.colors.card,
-            child: Column(
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: MIcon(icon, size: 16, excludeFromSemantics: true),
-                ),
-                const SizedBox(height: 10),
-                const MDivider(),
-                Expanded(
-                  child: Center(
-                    child: RotatedBox(
-                      quarterTurns: 3,
-                      child: Text(title, style: theme.typography.caption),
-                    ),
-                  ),
-                ),
-              ],
+            child: Center(
+              child: RotatedBox(
+                quarterTurns: 3,
+                child: Text(title, style: theme.typography.caption),
+              ),
             ),
           ),
         ),
@@ -1396,6 +1414,7 @@ class _PreviewPane extends StatelessWidget {
     required this.zoom,
     required this.previewTheme,
     required this.previewFont,
+    required this.previewFonts,
     required this.onPreviewFontChanged,
     required this.previewLayout,
     required this.pageSize,
@@ -1418,6 +1437,7 @@ class _PreviewPane extends StatelessWidget {
   final double zoom;
   final PreviewTheme previewTheme;
   final String previewFont;
+  final List<String> previewFonts;
   final ValueChanged<String> onPreviewFontChanged;
   final PreviewLayout previewLayout;
   final PageSize pageSize;
@@ -1446,11 +1466,11 @@ class _PreviewPane extends StatelessWidget {
             color: theme.colors.card,
             child: _PaneHeader(
               title: 'Preview',
-              subtitle: engineLoading
-                  ? 'Starting renderer'
-                  : previewLayout == PreviewLayout.pages
+              // The page size matters once the preview is paged, since it
+              // is also what prints; the default layout needs no caption.
+              subtitle: !engineLoading && previewLayout == PreviewLayout.pages
                   ? '${pageSize.label} pages'
-                  : 'Continuous scroll',
+                  : null,
               actions: <Widget>[
                 _PageSetupMenu(
                   layout: previewLayout,
@@ -1460,6 +1480,7 @@ class _PreviewPane extends StatelessWidget {
                 ),
                 _PreviewFontMenu(
                   previewFont: previewFont,
+                  families: previewFonts,
                   onChanged: onPreviewFontChanged,
                 ),
                 _SymbolButton(
@@ -1653,9 +1674,14 @@ class _SymbolButton extends StatelessWidget {
 /// pane has room for a full MSelect instead. Opens the same style of menu
 /// as the file menu, with a check on the active family.
 class _PreviewFontMenu extends StatefulWidget {
-  const _PreviewFontMenu({required this.previewFont, required this.onChanged});
+  const _PreviewFontMenu({
+    required this.previewFont,
+    required this.families,
+    required this.onChanged,
+  });
 
   final String previewFont;
+  final List<String> families;
   final ValueChanged<String> onChanged;
 
   @override
@@ -1677,11 +1703,11 @@ class _PreviewFontMenuState extends State<_PreviewFontMenu> {
       controller: _menu,
       semanticLabel: 'Preview font',
       popoverBuilder: (context, close) => SizedBox(
-        width: 180,
+        width: 220,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            for (final family in previewFontFamilies)
+            for (final family in widget.families)
               MListTile(
                 leading: family == widget.previewFont
                     ? const MIcon(
@@ -1690,7 +1716,7 @@ class _PreviewFontMenuState extends State<_PreviewFontMenu> {
                         excludeFromSemantics: true,
                       )
                     : const SizedBox(width: 15),
-                title: Text(family),
+                title: Text(fontLabel(family)),
                 onTap: () {
                   close();
                   widget.onChanged(family);
@@ -1702,7 +1728,7 @@ class _PreviewFontMenuState extends State<_PreviewFontMenu> {
       child: SizedBox.square(
         dimension: 32,
         child: MButton(
-          semanticLabel: 'Preview font: ${widget.previewFont}',
+          semanticLabel: 'Preview font: ${fontLabel(widget.previewFont)}',
           variant: MButtonVariant.ghost,
           size: MButtonSize.xs,
           onPressed: _menu.toggle,
@@ -1855,51 +1881,46 @@ class _AppThemeButton extends StatelessWidget {
 
 class _StatusBar extends StatelessWidget {
   const _StatusBar({
-    required this.counts,
-    required this.characterCount,
-    required this.renderMilliseconds,
+    required this.wordCount,
     required this.saving,
     required this.saveError,
     required this.persistentStorage,
-    required this.issueCount,
-    required this.onToggleProblems,
   });
 
-  final ({int words, int formulas}) counts;
-  final int characterCount;
-  final int? renderMilliseconds;
+  final int? wordCount;
   final bool saving;
   final String? saveError;
   final bool persistentStorage;
-  final int issueCount;
-  final VoidCallback onToggleProblems;
 
   @override
   Widget build(BuildContext context) {
     final theme = MTheme.of(context);
+    // A saved document is the normal state and gets no label.
     final saveLabel = !persistentStorage
         ? 'Temporary session'
         : saveError != null
         ? 'Save failed'
         : saving
         ? 'Saving'
-        : 'Saved locally';
-    final details = StringBuffer(
-      '${counts.words} words  ·  ${counts.formulas} formulas  ·  '
-      '$characterCount characters',
-    );
-    if (renderMilliseconds != null) {
-      details.write('  ·  parsed in ${renderMilliseconds}ms');
-    }
+        : null;
+    // The word count is the one figure a writer works to; it stays empty
+    // until a render has produced it.
+    final words = switch (wordCount) {
+      null => '',
+      1 => '1 word',
+      final count => '$count words',
+    };
     final caption = theme.typography.caption.copyWith(
       color: theme.colors.mutedForeground,
       fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 680;
-        return Row(
-          children: <Widget>[
+    // A fixed height keeps the bar from jumping as the save badge comes and
+    // goes.
+    return SizedBox(
+      height: 24,
+      child: Row(
+        children: <Widget>[
+          if (saveLabel != null) ...<Widget>[
             MBadge(
               variant: persistentStorage && saveError == null
                   ? MBadgeVariant.secondary
@@ -1907,44 +1928,18 @@ class _StatusBar extends StatelessWidget {
               child: Text(saveLabel),
             ),
             const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                compact
-                    ? '${counts.words} words  ·  '
-                          '${counts.formulas} formulas'
-                          '${issueCount == 0 ? '' : '  ·  '
-                                    '$issueCount problem${issueCount == 1 ? '' : 's'}'}'
-                    : details.toString(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: caption,
-              ),
-            ),
-            if (!compact) ...<Widget>[
-              const SizedBox(width: 10),
-              MButton(
-                semanticLabel: issueCount == 0
-                    ? 'No formula problems'
-                    : '$issueCount formula problems',
-                variant: MButtonVariant.ghost,
-                size: MButtonSize.xs,
-                onPressed: onToggleProblems,
-                child: Text(
-                  issueCount == 0
-                      ? 'No problems'
-                      : '$issueCount problem${issueCount == 1 ? '' : 's'}',
-                  style: caption.copyWith(
-                    color: issueCount == 0
-                        ? theme.colors.mutedForeground
-                        : theme.colors.destructive,
-                  ),
-                ),
-              ),
-            ],
           ],
-        );
-      },
+          Expanded(
+            child: Text(
+              words,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: caption,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

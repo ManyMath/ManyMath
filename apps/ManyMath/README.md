@@ -7,7 +7,7 @@ The ManyMath web distribution contains a website and an editor:
 
 The editor keeps multiple documents in local device storage, includes built-in
 templates, and imports or exports standard `.tex` files. Formatting snippets,
-document counts, formula diagnostics, and exact click-to-source selection are
+a word count, formula diagnostics, and exact click-to-source selection are
 available in desktop and compact layouts. Use Render or `Ctrl`/`Cmd`+`Enter`
 to update the preview, or enable Auto render to update it as you type.
 This release does not include accounts, collaboration, or cloud storage.

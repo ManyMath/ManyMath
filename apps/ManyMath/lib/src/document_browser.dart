@@ -200,9 +200,9 @@ class _DocumentActionsState extends State<_DocumentActions> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _item('Rename', MIconData.edit, DocumentAction.rename, close),
-            _item('Duplicate', MIconData.copy, DocumentAction.duplicate, close),
-            _item('Delete', MIconData.trash, DocumentAction.delete, close),
+            _item('Rename', DocumentAction.rename, close),
+            _item('Duplicate', DocumentAction.duplicate, close),
+            _item('Delete', DocumentAction.delete, close),
           ],
         ),
       ),
@@ -213,14 +213,8 @@ class _DocumentActionsState extends State<_DocumentActions> {
     );
   }
 
-  Widget _item(
-    String label,
-    MIconData icon,
-    DocumentAction action,
-    VoidCallback close,
-  ) {
+  Widget _item(String label, DocumentAction action, VoidCallback close) {
     return MListTile(
-      leading: MIcon(icon, size: 15, excludeFromSemantics: true),
       title: Text(label),
       onTap: () {
         close();

@@ -83,6 +83,14 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     expect(find.text('New document'), findsOneWidget);
+    // Menu rows are labels only: no icon repeats the label.
+    expect(
+      find.descendant(
+        of: find.widgetWithText(MListTile, 'Export .tex'),
+        matching: find.byType(MIcon),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('desktop workspace presents resizable source and preview panes', (
@@ -98,10 +106,12 @@ void main() {
       findsNothing,
     );
     expect(find.byType(EditableText), findsOneWidget);
-    expect(find.text('Rendered'), findsOneWidget);
-    expect(find.bySemanticsLabel('Preview status: Rendered'), findsOneWidget);
+    // An up-to-date preview needs no badge.
+    expect(find.text('Rendered'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Preview status')), findsNothing);
     expect(find.text('Documents'), findsOneWidget);
-    expect(find.text('Saved locally'), findsOneWidget);
+    // A saved document needs no badge either.
+    expect(find.byType(MBadge), findsNothing);
     expect(find.bySemanticsLabel('LaTeX source editor'), findsOneWidget);
     expect(
       find.bySemanticsLabel('Source and preview pane sizes'),
@@ -142,6 +152,21 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('expand-Source-pane')),
       findsOneWidget,
+    );
+    // A folded pane is its name alone; no glyph repeats it.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('expand-Source-pane')),
+        matching: find.text('Source'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('expand-Source-pane')),
+        matching: find.byType(MIcon),
+      ),
+      findsNothing,
     );
     expect(find.byType(MResizable), findsOneWidget);
 
@@ -246,6 +271,9 @@ void main() {
       (widget) => widget is MSegmentedControl<EditorSurface>,
     );
     expect(segmentedControl, findsOneWidget);
+    // Folding a pane means nothing here, so neither pane offers it.
+    expect(find.bySemanticsLabel('Minimize source'), findsNothing);
+    expect(find.bySemanticsLabel('Minimize preview'), findsNothing);
     expect(find.byType(MResizable), findsNothing);
     expect(find.text('Documents'), findsNothing);
     expect(find.bySemanticsLabel('Open documents'), findsOneWidget);
@@ -276,7 +304,6 @@ void main() {
 
     expect(find.text('Temporary session'), findsOneWidget);
     expect(find.textContaining('Local storage is unavailable'), findsOneWidget);
-    expect(find.text('Saved locally'), findsNothing);
   });
 
   testWidgets('a save that failed while loading is reported', (tester) async {
@@ -286,6 +313,7 @@ void main() {
     await pumpEditor(tester, store: store);
 
     expect(find.text('Could not save the local document.'), findsOneWidget);
+    expect(find.text('Save failed'), findsOneWidget);
     expect(store.documents, hasLength(papers.length));
   });
 
@@ -450,22 +478,26 @@ Content.
     );
     await tester.pump();
 
-    expect(find.textContaining('21 characters'), findsOneWidget);
+    // The word count describes the rendered document, not the pending edit.
+    expect(find.text('2 words'), findsOneWidget);
     expect(find.text('Original document'), findsOneWidget);
 
     await tester.tap(find.text('Auto render'));
     await settleRender(tester);
 
-    expect(find.text('Rendered'), findsOneWidget);
+    expect(find.text('Changes pending'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Preview status')), findsNothing);
+    expect(find.text('4 words'), findsOneWidget);
     expect(find.text('Second edit is longer'), findsNWidgets(2));
     expect(find.text('Original document'), findsNothing);
   });
 
-  testWidgets('the character count counts an astral character once', (
-    tester,
-  ) async {
-    await pumpEditor(tester, initialSource: 'abc \u{1D44E}');
-    expect(find.textContaining('5 characters'), findsOneWidget);
+  testWidgets('the status bar counts words and nothing else', (tester) async {
+    await pumpEditor(tester, initialSource: r'One $x$');
+    expect(find.text('1 word'), findsOneWidget);
+    expect(find.textContaining('formula'), findsNothing);
+    expect(find.textContaining('character'), findsNothing);
+    expect(find.textContaining('parsed in'), findsNothing);
   });
 
   testWidgets('the auto render button toggles automatic rendering on and off', (
@@ -548,7 +580,7 @@ Content.
     await settleRender(tester);
 
     expect(attempts, 2);
-    expect(find.text('Rendered'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Preview status')), findsNothing);
     expect(find.text('Renderer unavailable'), findsNothing);
   });
 
@@ -569,7 +601,7 @@ Content.
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await settleRender(tester);
 
-    expect(find.text('Rendered'), findsOneWidget);
+    expect(find.text('Changes pending'), findsNothing);
     expect(find.text('Keyboard render'), findsNWidgets(2));
   });
 
@@ -616,7 +648,9 @@ Content.
 
     expect(store.byId('persisted')?.source, 'Most recent edit');
     await store.flush();
-    expect(find.text('Saved locally'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('Saving'), findsNothing);
+    expect(find.text('Save failed'), findsNothing);
   });
 
   testWidgets('undo after switching documents stays within the new one', (
@@ -839,7 +873,9 @@ Content.
 
     broken = false;
     await editAndRender('Fixed');
-    expect(find.bySemanticsLabel('Problems panel, none'), findsOneWidget);
+    // No problems left: the panel goes away rather than saying so.
+    expect(find.bySemanticsLabel(RegExp('^Problems panel')), findsNothing);
+    expect(find.text('No problems'), findsNothing);
     broken = true;
     await editAndRender(r'Broken $broken$ again');
     expect(jump, findsOneWidget, reason: 'problems are new again');
@@ -928,6 +964,55 @@ Content.
 
     expect(editor().style.fontFamily, 'Menlo');
     expect(documentView().fontFamily, 'Georgia');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a generic host font is named in words', (tester) async {
+    await pumpEditor(tester);
+
+    await tester.tap(find.byType(MSelect<String>));
+    await tester.pumpAndSettle();
+    expect(find.text('System monospace'), findsOneWidget);
+    expect(find.text('monospace'), findsNothing);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel(RegExp('Preview font:')));
+    await tester.pumpAndSettle();
+    expect(find.text('System serif'), findsOneWidget);
+    expect(find.text('serif'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  test('font menus offer only faces the platform can draw', () {
+    // The web build draws text only with the app's bundled fonts.
+    expect(sourceFontFamiliesFor(TargetPlatform.macOS, web: true), <String>[
+      'JetBrains Mono',
+    ]);
+    expect(previewFontFamiliesFor(TargetPlatform.windows, web: true), <String>[
+      'Latin Modern Roman',
+      'JetBrains Mono',
+    ]);
+    // Native builds add the faces each host ships.
+    expect(
+      sourceFontFamiliesFor(TargetPlatform.windows, web: false),
+      allOf(contains('Consolas'), isNot(contains('Menlo'))),
+    );
+    expect(
+      sourceFontFamiliesFor(TargetPlatform.macOS, web: false),
+      allOf(contains('Menlo'), isNot(contains('Consolas'))),
+    );
+    expect(
+      previewFontFamiliesFor(TargetPlatform.linux, web: false),
+      isNot(contains('Georgia')),
+    );
+    for (final platform in TargetPlatform.values) {
+      for (final web in <bool>[true, false]) {
+        expect(sourceFontFamiliesFor(platform, web: web).first, monoFontFamily);
+        expect(
+          previewFontFamiliesFor(platform, web: web).first,
+          'Latin Modern Roman',
+        );
+      }
+    }
   });
 
   testWidgets('preview zoom tops out at 300 percent', (tester) async {
@@ -1003,8 +1088,11 @@ Content.
     DocumentView documentView() =>
         tester.widget<DocumentView>(find.byType(DocumentView));
 
-    // Continuous by default: no page size, and US Letter preselected.
+    // Continuous by default: no page size, and US Letter preselected. The
+    // default layout is not captioned, and neither is the source pane.
     expect(documentView().pageSize, isNull);
+    expect(find.text('Continuous scroll'), findsNothing);
+    expect(find.text('Test document.tex'), findsNothing);
     expect(
       find.bySemanticsLabel('Page setup: Continuous layout, US Letter'),
       findsOneWidget,
@@ -1020,6 +1108,7 @@ Content.
     await tester.pump();
 
     expect(documentView().pageSize, PageSize.usLetter);
+    expect(find.text('US Letter pages'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Page 1 of ')), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel(RegExp('Page setup: Pages')));
