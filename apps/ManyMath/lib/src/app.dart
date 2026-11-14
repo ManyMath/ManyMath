@@ -57,7 +57,15 @@ class _ManyMathAppState extends State<ManyMathApp> with WidgetsBindingObserver {
   }
 
   void _cycleTheme() {
-    final next = _themeMode.next;
+    // "System" is on screen as light or dark. Step on from what is shown, so
+    // the first press changes the theme instead of selecting the same one.
+    final shown = _themeMode == AppThemeMode.system
+        ? (WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                  Brightness.dark
+              ? AppThemeMode.dark
+              : AppThemeMode.light)
+        : _themeMode;
+    final next = shown.next;
     widget.store.appThemeMode = next;
     setState(() {
       _themeMode = next;

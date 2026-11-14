@@ -33,6 +33,7 @@ void main() {
     DocumentStore? store,
     List<FormulaIssue> Function(List<DocBlock>)? formulaChecker,
     bool persistentStorage = true,
+    AppThemeMode themeMode = AppThemeMode.light,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -56,7 +57,7 @@ void main() {
         store: documentStore,
         engineInitializer: engineInitializer ?? () async {},
         formulaChecker: formulaChecker ?? (_) => const <FormulaIssue>[],
-        initialThemeMode: AppThemeMode.light,
+        initialThemeMode: themeMode,
         persistentStorage: persistentStorage,
       ),
     );
@@ -610,19 +611,35 @@ Content.
   ) async {
     await pumpEditor(tester);
 
+    // The glyph, like the label, shows the theme the button switches to.
+    MIcon themeIcon() => tester.widget<MIcon>(
+      find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) =>
+              widget is MButton &&
+              (widget.semanticLabel ?? '').endsWith(' theme'),
+        ),
+        matching: find.byType(MIcon),
+      ),
+    );
+
     expect(find.bySemanticsLabel('Use dark theme'), findsOneWidget);
+    expect(themeIcon().icon, MIconData.moon);
     await tester.tap(find.bySemanticsLabel('Use dark theme'));
     await tester.pump();
 
     expect(find.bySemanticsLabel('Use terminal theme'), findsOneWidget);
+    expect(themeIcon().color, manyMathTerminalGreen);
     await tester.tap(find.bySemanticsLabel('Use terminal theme'));
     await tester.pump();
 
     expect(find.bySemanticsLabel('Use night theme'), findsOneWidget);
+    expect(themeIcon().color, manyMathNightRed);
     await tester.tap(find.bySemanticsLabel('Use night theme'));
     await tester.pump();
 
     expect(find.bySemanticsLabel('Use light theme'), findsOneWidget);
+    expect(themeIcon().icon, MIconData.sun);
   });
 
   testWidgets('an edit reaches the document store without a debounce window', (
@@ -906,6 +923,16 @@ Content.
 
     // The preview pane has no toggle of its own left behind.
     expect(find.bySemanticsLabel(RegExp('Preview theme:')), findsNothing);
+  });
+
+  testWidgets('the first press changes the theme while following the system', (
+    tester,
+  ) async {
+    await pumpEditor(tester, themeMode: AppThemeMode.system);
+    expect(previewTheme(tester), PreviewTheme.light);
+
+    await tapAppThemeToggle(tester, 'Use dark theme');
+    expect(previewTheme(tester), PreviewTheme.dark);
   });
 
   testWidgets('app theme toggle cycles light, dark, terminal, and night', (

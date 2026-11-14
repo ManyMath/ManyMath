@@ -765,19 +765,20 @@ class _EditorPageState extends State<EditorPage>
     final effectiveTheme = widget.themeMode == AppThemeMode.system
         ? (platformDark ? AppThemeMode.dark : AppThemeMode.light)
         : widget.themeMode;
+    // Icon and label both show the theme the button switches to.
     final (themeIcon, themeIconColor, themeLabel) = switch (effectiveTheme) {
-      AppThemeMode.light => (MIconData.sun, null, 'Use dark theme'),
+      AppThemeMode.light => (MIconData.moon, null, 'Use dark theme'),
       AppThemeMode.dark => (
-        MIconData.moon,
-        manyMathGreenDark,
+        MIconData.chevronRight,
+        manyMathTerminalGreen,
         'Use terminal theme',
       ),
       AppThemeMode.terminal => (
-        MIconData.chevronRight,
-        manyMathTerminalGreen,
+        MIconData.moon,
+        manyMathNightRed,
         'Use night theme',
       ),
-      _ => (MIconData.moon, manyMathNightRed, 'Use light theme'),
+      _ => (MIconData.sun, null, 'Use light theme'),
     };
     final renderStatus = _renderStatus;
 
@@ -1849,7 +1850,7 @@ class _PageSetupMenuState extends State<_PageSetupMenu> {
 /// The app-wide theme toggle in the header. Same ghost chrome as the other
 /// header icon buttons, but with the tint set on MIcon directly: MButton
 /// forces its own IconTheme color, so MIconButton can't show the tinted
-/// glyphs that advertise terminal and night mode.
+/// glyphs that advertise the terminal and night themes it switches to.
 class _AppThemeButton extends StatelessWidget {
   const _AppThemeButton({
     required this.icon,
