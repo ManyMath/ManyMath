@@ -7,39 +7,171 @@ import 'package:manymath/src/page_setup.dart';
 import 'package:manyui/manyui.dart';
 
 void main() {
-  testWidgets('zoom scales the whole page, margins included', (tester) async {
-    const blocks = <DocBlock>[
-      ParagraphBlock(<DocInline>[TextRun('Page body text')]),
-    ];
+  Future<void> pumpView(
+    WidgetTester tester,
+    Size size,
+    DocumentView view,
+  ) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MWidgetsApp(
+        home: SizedBox(width: size.width, height: size.height, child: view),
+      ),
+    );
+    await tester.pump();
+  }
 
-    Future<double> contentWidthAt(double zoom) async {
-      tester.view.physicalSize = const Size(800, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  // The canvas inside the horizontal scroll view: wider than the pane only
+  // when the page overflows it.
+  double canvasWidth(WidgetTester tester) => tester
+      .getSize(
+        find
+            .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(SizedBox),
+            )
+            .first,
+      )
+      .width;
+
+  const longParagraph = <DocBlock>[
+    ParagraphBlock(<DocInline>[
+      TextRun(
+        'A paragraph long enough to wrap across several lines of the '
+        'page, so that its box is as wide as the text column it sits in, '
+        'whatever the width of the pane around the page.',
+      ),
+    ]),
+  ];
+
+  testWidgets('the continuous page reflows to fit a narrow pane', (
+    tester,
+  ) async {
+    for (final width in <double>[390, 600, 800]) {
+      await pumpView(
+        tester,
+        Size(width, 800),
+        const DocumentView(blocks: longParagraph),
+      );
+      expect(canvasWidth(tester), width, reason: 'at $width');
+      final text = tester.getRect(find.byType(RichText).first);
+      expect(text.left, greaterThan(0), reason: 'at $width');
+      expect(text.right, lessThan(width), reason: 'at $width');
+    }
+  });
+
+  testWidgets('a wide pane keeps the reading measure, and zoom widens it', (
+    tester,
+  ) async {
+    Future<double> textWidthAt(double zoom) async {
+      await pumpView(
+        tester,
+        const Size(2400, 800),
+        DocumentView(blocks: longParagraph, zoom: zoom),
+      );
+      return tester.getSize(find.byType(RichText).first).width;
+    }
+
+    // 760 px of page less 48 px margins on each side.
+    expect(await textWidthAt(1), 760 - 96);
+    // Zoom scales the page and its margins together.
+    expect(await textWidthAt(1.5), closeTo((760 - 96) * 1.5, 0.01));
+  });
+
+  testWidgets('zoom on a narrow pane enlarges the type and keeps it inside', (
+    tester,
+  ) async {
+    await pumpView(
+      tester,
+      const Size(390, 800),
+      const DocumentView(blocks: longParagraph, zoom: 2),
+    );
+    expect(canvasWidth(tester), 390);
+    expect(
+      tester
+          .widget<DefaultTextStyle>(
+            find
+                .ancestor(
+                  of: find.byType(RichText).first,
+                  matching: find.byType(DefaultTextStyle),
+                )
+                .first,
+          )
+          .style
+          .fontSize,
+      32,
+    );
+    expect(tester.getRect(find.byType(RichText).first).right, lessThan(390));
+  });
+
+  testWidgets('a page in pages mode is drawn scaled to fit a narrow pane', (
+    tester,
+  ) async {
+    await pumpView(
+      tester,
+      const Size(390, 844),
+      const DocumentView(blocks: longParagraph, pageSize: PageSize.usLetter),
+    );
+    await tester.pump();
+
+    expect(canvasWidth(tester), 390);
+    final page = tester.getRect(find.bySemanticsLabel('Page 1 of 1'));
+    expect(page.left, greaterThanOrEqualTo(0));
+    expect(page.right, lessThanOrEqualTo(390));
+    // Scaled, not reflowed: the page keeps US Letter's proportions.
+    expect(page.height / page.width, closeTo(1056 / 816, 0.01));
+  });
+
+  testWidgets('inline math sits on the text baseline', (tester) async {
+    await pumpView(
+      tester,
+      const Size(800, 600),
+      const DocumentView(
+        blocks: <DocBlock>[
+          ParagraphBlock(<DocInline>[
+            TextRun('as '),
+            InlineMath('x_n'),
+            TextRun(' approaches a'),
+          ]),
+        ],
+      ),
+    );
+
+    final spans = <WidgetSpan>[];
+    tester.widget<RichText>(find.byType(RichText).first).text.visitChildren((
+      span,
+    ) {
+      if (span is WidgetSpan) spans.add(span);
+      return true;
+    });
+    expect(spans, hasLength(1));
+    expect(spans.single.alignment, PlaceholderAlignment.baseline);
+    expect(spans.single.baseline, TextBaseline.alphabetic);
+  });
+
+  testWidgets('a wide display formula shrinks to fit, then scrolls', (
+    tester,
+  ) async {
+    Future<Size> shown(double natural) async {
       await tester.pumpWidget(
-        MWidgetsApp(
-          home: SizedBox(
-            width: 800,
-            height: 600,
-            child: DocumentView(blocks: blocks, zoom: zoom),
+        Center(
+          child: ShrinkToWidth(
+            width: 300,
+            minScale: 0.6,
+            child: SizedBox(width: natural, height: 40),
           ),
         ),
       );
-      final canvas = find.descendant(
-        of: find.byType(SingleChildScrollView),
-        matching: find.byType(SizedBox),
-      );
-      return tester.getSize(canvas.first).width;
+      return tester.getSize(find.byType(ShrinkToWidth));
     }
 
-    // At 100% the 760pt page plus its canvas padding determines the
-    // canvas width.
-    expect(await contentWidthAt(1), 760 + 48);
-
-    // At 140% the page itself grows (760 * 1.4 = 1064, plus canvas
-    // padding), outgrowing the viewport like a PDF zoom would.
-    expect(await contentWidthAt(1.4), 760 * 1.4 + 48);
+    expect(await shown(200), const Size(200, 40));
+    expect(await shown(400), const Size(300, 30));
+    // Below the smallest scale it keeps that scale and overflows.
+    expect(await shown(1000), const Size(600, 24));
   });
 
   group('packBlocksIntoPages', () {

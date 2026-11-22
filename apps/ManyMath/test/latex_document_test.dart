@@ -420,6 +420,47 @@ Ignored trailer.
       expect(title.metadataInlines, hasLength(2));
     });
 
+    test('an empty \\author or \\date leaves no line, as in LaTeX', () {
+      final title = parseLatexDocument(r'''
+\title{Lecture 1: Limits}
+\author{ }
+\date{}
+\begin{document}\maketitle\end{document}
+''').whereType<TitleBlock>().single;
+      expect(title.titleInlines, isNotNull);
+      expect(title.authorInlines, isNull);
+      expect(title.dateInlines, isNull);
+      expect(title.metadataInlines, hasLength(1));
+    });
+
+    test('an \\and after a line break starts the next author cleanly', () {
+      final title = parseLatexDocument(r'''
+\author{
+    Ada Lovelace \\
+    \and
+    Charles Babbage \\ \and Mary Somerville
+}
+\begin{document}\maketitle\end{document}
+''').whereType<TitleBlock>().single;
+      final text = title.authorInlines!
+          .whereType<TextRun>()
+          .map((s) => s.text)
+          .join();
+      expect(text.trim(), 'Ada Lovelace \nCharles Babbage \nMary Somerville');
+    });
+
+    test('\\and between names on one line is a middle dot', () {
+      final title = parseLatexDocument(r'''
+\author{Ada Lovelace \and Charles Babbage}
+\begin{document}\maketitle\end{document}
+''').whereType<TitleBlock>().single;
+      final text = title.authorInlines!
+          .whereType<TextRun>()
+          .map((s) => s.text)
+          .join();
+      expect(text, 'Ada Lovelace · Charles Babbage');
+    });
+
     test('title metadata spans keep their source offsets', () {
       const source =
           '\\title{Plain \$y\$}\\begin{document}\\maketitle\\end{document}';

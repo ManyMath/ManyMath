@@ -52,13 +52,14 @@ final class TitleBlock extends DocBlock {
   final List<DocInline>? dateSpans;
 
   /// What to render for each field: the document-aware spans, or a plain
-  /// parse of the source for a block built by hand.
+  /// parse of the source for a block built by hand. A field set to nothing,
+  /// like `\date{}`, is absent, as in LaTeX, where it leaves no line.
   List<DocInline>? get titleInlines =>
-      titleSpans ?? _plainMetadata(title, titleSourceMap);
+      _present(titleSpans ?? _plainMetadata(title, titleSourceMap));
   List<DocInline>? get authorInlines =>
-      authorSpans ?? _plainMetadata(author, authorSourceMap);
+      _present(authorSpans ?? _plainMetadata(author, authorSourceMap));
   List<DocInline>? get dateInlines =>
-      dateSpans ?? _plainMetadata(date, dateSourceMap);
+      _present(dateSpans ?? _plainMetadata(date, dateSourceMap));
 
   /// The fields that are present, in display order.
   List<List<DocInline>> get metadataInlines => <List<DocInline>>[
@@ -67,6 +68,18 @@ final class TitleBlock extends DocBlock {
     ?dateInlines,
   ];
 }
+
+/// Whether the next text follows a forced line break.
+bool _atLineStart(List<DocInline> spans) => switch (spans.lastOrNull) {
+  TextRun(text: '\n') => true,
+  _ => false,
+};
+
+List<DocInline>? _present(List<DocInline>? spans) =>
+    spans == null ||
+        spans.every((span) => span is TextRun && span.text.trim().isEmpty)
+    ? null
+    : spans;
 
 List<DocInline>? _plainMetadata(String? source, List<int>? sourceMap) =>
     source == null ? null : parseInline(source, sourceMap: sourceMap);
@@ -2057,8 +2070,10 @@ List<DocInline> parseInline(
     if (run.isEmpty) return;
     final content = run.toString();
     run.clear();
-    // Collapse whitespace runs (LaTeX treats newlines as spaces).
-    final collapsed = content.replaceAll(RegExp(r'\s+'), ' ');
+    // Collapse whitespace runs (LaTeX treats newlines as spaces), and drop
+    // the space that would start a line after a forced break.
+    var collapsed = content.replaceAll(RegExp(r'\s+'), ' ');
+    if (_atLineStart(spans)) collapsed = collapsed.trimLeft();
     if (collapsed.isNotEmpty) {
       spans.add(
         TextRun(
@@ -2385,6 +2400,15 @@ List<DocInline> parseInline(
         (i + 6 >= source.length || !_isAsciiLetter(source[i + 6]))) {
       run.write(_todayText());
       i += 6;
+      continue;
+    }
+    // An \and right after a forced line break (`Name \\ \and Name`)
+    // already has its line; a separator dot would only start the next one.
+    if (source.startsWith(r'\and', i) &&
+        (i + 4 >= source.length || !_isAsciiLetter(source[i + 4])) &&
+        run.toString().trim().isEmpty &&
+        _atLineStart(spans)) {
+      i += 4;
       continue;
     }
     final symbol = symbolCommands.entries

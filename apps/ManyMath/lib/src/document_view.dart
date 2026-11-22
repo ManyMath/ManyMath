@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ratex/ratex.dart';
 
@@ -25,6 +26,18 @@ const List<String> monoFontFallback = <String>[
 /// Mono's x-height is much taller than Latin Modern's, so equal point sizes
 /// make `\texttt` look bigger than the prose it sits in.
 const double monoFontScale = 0.88;
+
+/// The continuous preview's page width at 100% zoom: a comfortable reading
+/// measure for 16 px body text.
+const double continuousPageWidth = 760;
+
+/// How small a display formula may be drawn to fit the page before it
+/// scrolls sideways instead: below this, subscripts stop being legible.
+const double minDisplayFormulaScale = 0.6;
+
+/// The narrowest a continuous page gets before the canvas scrolls sideways
+/// instead.
+const double minContinuousPageWidth = 280;
 
 class DocumentView extends StatefulWidget {
   const DocumentView({
@@ -188,11 +201,22 @@ class _DocumentViewState extends State<DocumentView> {
     EdgeInsets canvasPadding,
     TextStyle textStyle,
   ) {
-    // Zoom is a page-level zoom, like a PDF viewer's: the page itself
-    // (margins included) scales, and once it outgrows the viewport the
-    // canvas scrolls horizontally.
-    final paperPadding = (compact ? 24.0 : 48.0) * zoom;
-    final pageWidth = 760 * zoom;
+    // The page reflows to the pane: it is as wide as the 760 px reading
+    // measure at this zoom, or as the pane when that is narrower, so type
+    // keeps its size and lines wrap instead of running off the edge. Zoom
+    // scales the type and margins. Only below [minContinuousPageWidth]
+    // does the page keep its width and the canvas scroll sideways.
+    final available = constraints.maxWidth - 2 * canvasPadding.left;
+    final measure = continuousPageWidth * zoom;
+    final pageWidth = math.max(
+      math.min(measure, available),
+      math.min(measure, minContinuousPageWidth),
+    );
+    // Margins shrink with a narrow page so the text keeps most of it.
+    final paperPadding = math.min(
+      (compact ? 24.0 : 48.0) * zoom,
+      pageWidth / 12,
+    );
     final contentWidth = math.max(
       constraints.maxWidth,
       pageWidth + 2 * canvasPadding.left,
@@ -219,13 +243,6 @@ class _DocumentViewState extends State<DocumentView> {
                   color: _palette.paper,
                   borderRadius: BorderRadius.circular(3),
                   border: Border.all(color: _palette.border),
-                  boxShadow: const <BoxShadow>[
-                    BoxShadow(
-                      color: Color(0x18000000),
-                      blurRadius: 14,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
                 ),
                 sliver: SliverPadding(
                   padding: EdgeInsets.all(paperPadding),
@@ -275,13 +292,21 @@ class _DocumentViewState extends State<DocumentView> {
     final contentWidth = pageWidth - 2 * paperPadding;
     final contentHeight = pageHeight - 2 * paperPadding;
 
+    // A page keeps its geometry, so pagination matches what prints. When
+    // it is wider than the pane it is drawn scaled down to fit, the way a
+    // PDF viewer fits the width; zoom applies on top of that.
+    final available = constraints.maxWidth - 2 * canvasPadding.left;
+    final fit = available.isFinite && available > 0
+        ? math.min(1.0, available / pageSize.width)
+        : 1.0;
+    final shownWidth = pageWidth * fit;
     final outerWidth = math.max(
       constraints.maxWidth,
-      pageWidth + 2 * canvasPadding.left,
+      shownWidth + 2 * canvasPadding.left,
     );
     final centeredHorizontalPadding = math.max(
       canvasPadding.left,
-      (outerWidth - pageWidth) / 2,
+      (outerWidth - shownWidth) / 2,
     );
 
     if (blocks.isNotEmpty && _measureKeys == null) {
@@ -339,41 +364,62 @@ class _DocumentViewState extends State<DocumentView> {
                     centeredHorizontalPadding,
                     canvasPadding.bottom,
                   ),
-                  child: blocks.isEmpty
-                      ? SizedBox(
-                          width: pageWidth,
-                          child: DefaultTextStyle(
-                            style: textStyle,
-                            child: Text(
-                              'No rendered content',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: _palette.dimText),
-                            ),
-                          ),
-                        )
-                      : pages == null
-                      ? SizedBox(width: pageWidth, height: pageHeight)
-                      : Column(
-                          children: <Widget>[
-                            for (var p = 0; p < pages.length; p++) ...<Widget>[
-                              if (p > 0) SizedBox(height: 24 * zoom),
-                              _pageCard(
-                                pageWidth,
-                                pageHeight,
-                                paperPadding,
-                                pages[p],
-                                p,
-                                pages.length,
-                                textStyle,
+                  child: _fitWidth(
+                    fit,
+                    pageWidth,
+                    blocks.isEmpty
+                        ? SizedBox(
+                            width: pageWidth,
+                            child: DefaultTextStyle(
+                              style: textStyle,
+                              child: Text(
+                                'No rendered content',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: _palette.dimText),
                               ),
+                            ),
+                          )
+                        : pages == null
+                        ? SizedBox(width: pageWidth, height: pageHeight)
+                        : Column(
+                            children: <Widget>[
+                              for (
+                                var p = 0;
+                                p < pages.length;
+                                p++
+                              ) ...<Widget>[
+                                if (p > 0) SizedBox(height: 24 * zoom),
+                                _pageCard(
+                                  pageWidth,
+                                  pageHeight,
+                                  paperPadding,
+                                  pages[p],
+                                  p,
+                                  pages.length,
+                                  textStyle,
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
+                          ),
+                  ),
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Draws [child], laid out [width] wide, at [fit] times its size.
+  static Widget _fitWidth(double fit, double width, Widget child) {
+    if (fit >= 1) return child;
+    return SizedBox(
+      width: width * fit,
+      child: FittedBox(
+        fit: BoxFit.fitWidth,
+        alignment: Alignment.topCenter,
+        child: child,
       ),
     );
   }
@@ -398,13 +444,6 @@ class _DocumentViewState extends State<DocumentView> {
           color: _palette.paper,
           borderRadius: BorderRadius.circular(3),
           border: Border.all(color: _palette.border),
-          boxShadow: const <BoxShadow>[
-            BoxShadow(
-              color: Color(0x18000000),
-              blurRadius: 14,
-              offset: Offset(0, 4),
-            ),
-          ],
         ),
         child: Stack(
           children: <Widget>[
@@ -609,12 +648,24 @@ class _DocumentViewState extends State<DocumentView> {
           ),
         );
       case DisplayMathBlock():
+        // A formula wider than the page is drawn smaller to fit, down to
+        // [minDisplayFormulaScale]; past that it scrolls sideways.
         return Padding(
           padding: EdgeInsets.symmetric(vertical: 12 * zoom),
-          child: Center(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: _formula(context, block.latex, fontSize: _bodySize * 1.25),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ShrinkToWidth(
+                  width: constraints.maxWidth,
+                  minScale: minDisplayFormulaScale,
+                  child: _formula(
+                    context,
+                    block.latex,
+                    fontSize: _bodySize * 1.25,
+                  ),
+                ),
+              ),
             ),
           ),
         );
@@ -951,8 +1002,11 @@ class _DocumentViewState extends State<DocumentView> {
               decoration: span.underline ? TextDecoration.underline : null,
             ),
           ),
+          // RatexMath reports the formula's own baseline, so a subscript
+          // or fraction sits on the line the way TeX sets it.
           InlineMath() => WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
             child: _formula(
               context,
               span.latex,
@@ -1019,9 +1073,14 @@ class _DocumentViewState extends State<DocumentView> {
     );
   }
 
-  Size _measureSpan(TextSpan span) {
+  Size _measureSpan(BuildContext context, TextSpan span) {
     final painter = TextPainter(
-      text: span,
+      // Measure in the document's fonts, which the label renders in; on its
+      // own the span falls back to the platform default face.
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style,
+        children: [span],
+      ),
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
     );
@@ -1076,8 +1135,9 @@ class _DocumentViewState extends State<DocumentView> {
     final layout = layoutTikzDiagram(
       diagram,
       pxPerCm: pxPerCm,
-      measureNode: (node) => _measureSpan(nodeSpans[node.name]!),
+      measureNode: (node) => _measureSpan(context, nodeSpans[node.name]!),
       measureEdgeLabel: (label) => _measureSpan(
+        context,
         labelSpans[label] = _tikzLabelSpan(context, label.lines, edgeFontSize),
       ),
       labelGap: 4.0 * zoom,
@@ -1231,4 +1291,118 @@ final class _TikzEdgePainter extends CustomPainter {
       edges != oldDelegate.edges ||
       ink != oldDelegate.ink ||
       zoom != oldDelegate.zoom;
+}
+
+/// Lays [child] out at its natural size and draws it scaled down to fit
+/// [width], but never below [minScale]; at that scale it reports a size
+/// wider than [width] and an enclosing scroll view takes over.
+class ShrinkToWidth extends SingleChildRenderObjectWidget {
+  const ShrinkToWidth({
+    required this.width,
+    required this.minScale,
+    super.child,
+    super.key,
+  });
+
+  final double width;
+  final double minScale;
+
+  @override
+  RenderShrinkToWidth createRenderObject(BuildContext context) =>
+      RenderShrinkToWidth(width: width, minScale: minScale);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderShrinkToWidth renderObject,
+  ) {
+    renderObject
+      ..width = width
+      ..minScale = minScale;
+  }
+}
+
+class RenderShrinkToWidth extends RenderProxyBox {
+  RenderShrinkToWidth({required double width, required double minScale})
+    : _width = width,
+      _minScale = minScale;
+
+  double _width;
+  set width(double value) {
+    if (value == _width) return;
+    _width = value;
+    markNeedsLayout();
+  }
+
+  double _minScale;
+  set minScale(double value) {
+    if (value == _minScale) return;
+    _minScale = value;
+    markNeedsLayout();
+  }
+
+  /// The scale the child is drawn at, from the last layout.
+  double get scale => _scale;
+  double _scale = 1;
+
+  double _scaleFor(Size natural) =>
+      !_width.isFinite || natural.width <= _width || natural.width == 0
+      ? 1
+      : math.max(_minScale, _width / natural.width);
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) {
+    final child = this.child;
+    if (child == null) return constraints.smallest;
+    final natural = child.getDryLayout(const BoxConstraints());
+    return constraints.constrain(natural * _scaleFor(natural));
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      _scale = 1;
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(const BoxConstraints(), parentUsesSize: true);
+    _scale = _scaleFor(child.size);
+    size = constraints.constrain(child.size * _scale);
+  }
+
+  Matrix4 get _transform => Matrix4.diagonal3Values(_scale, _scale, 1);
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    if (_scale == 1) {
+      layer = null;
+      context.paintChild(child!, offset);
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform,
+      (context, offset) => context.paintChild(child!, offset),
+      oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
+    );
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintTransform(
+      transform: _transform,
+      position: position,
+      hitTest: (result, position) => child.hitTest(result, position: position),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    transform.multiply(_transform);
+  }
 }
