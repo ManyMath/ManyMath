@@ -212,7 +212,7 @@ String buildPrintHtml({
       '<body>\n'
       '<div class="toolbar">\n'
       '<button id="manymath-print" type="button">Print</button>\n'
-      '<span>${_escape(title)} — ${pageSize.label}. '
+      '<span>${_escape(title)} (${pageSize.label}). '
       'Use the browser dialog to save as PDF.</span>\n'
       '</div>\n'
       '${blocks.isEmpty ? '<p class="diagram-note">No rendered content</p>' : body.toString()}'

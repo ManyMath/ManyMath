@@ -670,7 +670,8 @@ class _EditorPageState extends State<EditorPage>
         context,
         semanticLabel: 'Print window opened',
         builder: (_) => const Text(
-          'Print window opened — use the browser dialog to print or save as PDF',
+          'Print window opened. Use the browser dialog to print or save '
+          'as PDF.',
         ),
       );
     } on Object catch (error) {
@@ -1312,7 +1313,8 @@ class _FileMenuState extends State<_FileMenu> {
             _item('Duplicate', widget.onDuplicate, close),
             _item('Import .tex', widget.onImport, close),
             _item('Export .tex', widget.onExport, close),
-            _item('Print / PDF…', widget.onPrint, close),
+            // Printing goes through the browser, so desktop builds leave it out.
+            if (kIsWeb) _item('Print / PDF…', widget.onPrint, close),
             _item('Copy source', widget.onCopy, close),
             const MDivider(),
             _item('About ManyMath', widget.onAbout, close),

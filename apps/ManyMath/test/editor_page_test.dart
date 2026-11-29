@@ -84,6 +84,8 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     expect(find.text('New document'), findsOneWidget);
+    // Printing needs the browser; tests run as a desktop build.
+    expect(find.text('Print / PDF…'), findsNothing);
     // Menu rows are labels only: no icon repeats the label.
     expect(
       find.descendant(

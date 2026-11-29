@@ -30,6 +30,18 @@ void main() {
     );
   });
 
+  test('the print toolbar names the document and page size plainly', () {
+    final html = htmlFor(const <DocBlock>[], pageSize: PageSize.a4);
+    expect(
+      html,
+      contains(
+        'Test &lt;Paper&gt; &amp; &quot;Friends&quot; (A4). '
+        'Use the browser dialog to save as PDF.',
+      ),
+    );
+    expect(html, isNot(contains('\u2014')));
+  });
+
   test('escapes HTML in the title and text runs', () {
     final html = htmlFor(const <DocBlock>[
       ParagraphBlock(<DocInline>[TextRun('a < b & c > d')]),
