@@ -236,6 +236,26 @@ class _EditorPageState extends State<EditorPage>
         (_) => _handlePersistError(loadError, StackTrace.empty),
       );
     }
+    if (store.recoveryPayload != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // A wide window shows the notice at the top of the Documents pane;
+        // a narrower one keeps that pane in a sheet the reader may never
+        // open, so it says where to look.
+        if (!mounted ||
+            MediaQuery.sizeOf(context).width >= documentBrowserBreakpoint) {
+          return;
+        }
+        showMToast(
+          context,
+          semanticLabel: 'Local data recovered',
+          duration: const Duration(seconds: 10),
+          builder: (_) => const Text(
+            'A damaged record was skipped. Open Documents to keep or delete '
+            'it.',
+          ),
+        );
+      });
+    }
     if (!widget.persistentStorage) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -497,6 +517,7 @@ class _EditorPageState extends State<EditorPage>
                 autofocus: MediaQuery.sizeOf(dialogContext).width >= 640,
                 semanticLabel: 'Document name',
                 onChanged: (value) => name = value,
+                onSubmitted: (_) => Navigator.of(dialogContext).pop(true),
               ),
               const SizedBox(height: 14),
               const MLabel('Template'),

@@ -358,6 +358,53 @@ void main() {
     expect(find.text('Local data recovered'), findsNothing);
   });
 
+  testWidgets('a narrow window says where to find recovered data', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      DocumentStore.documentsStorageKey: 'not json {',
+    });
+    final store = await DocumentStore.load(now: () => DateTime.utc(2026));
+    await pumpEditor(tester, store: store, size: const Size(390, 844));
+
+    expect(
+      find.text(
+        'A damaged record was skipped. Open Documents to keep or '
+        'delete it.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 6));
+    expect(
+      find.textContaining('A damaged record was skipped.'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('A damaged record was skipped.'), findsNothing);
+  });
+
+  testWidgets('Enter in the new document name field creates it', (
+    tester,
+  ) async {
+    final store = await pumpEditor(tester);
+    await tester.tap(find.bySemanticsLabel('New document').first);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(MDialogContent),
+        matching: find.byType(EditableText),
+      ),
+      'Week 2',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleRender(tester);
+
+    expect(find.byType(MDialogContent), findsNothing);
+    expect(store.documents.first.name, 'Week 2');
+  });
+
   testWidgets('compact document button opens the local document browser', (
     tester,
   ) async {
