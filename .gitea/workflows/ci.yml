@@ -35,6 +35,8 @@ jobs:
           dart --version 2>&1 | grep -F 'Dart SDK version: 3.13.2 '
           rustc --version | grep -F 'rustc 1.94.0 '
           python3 --version
+      # ManyUI comes from the Gitea over SSH for now, so the runner needs a
+      # key that can read ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git.
       - name: Resolve and verify exact dependencies and fixtures
         run: |
           python3 tool/check_integration_lock.py
@@ -71,6 +73,7 @@ jobs:
           rustc --version | grep -F 'rustc 1.94.0 '
           rustup target list --installed | grep -Fx wasm32-unknown-unknown
           node --version
+      # ManyUI comes from the Gitea over SSH, as in analyze-test.
       - name: Resolve and verify exact dependencies and fixtures
         run: |
           flutter pub get --enforce-lockfile

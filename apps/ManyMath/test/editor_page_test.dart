@@ -419,6 +419,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the documents sheet shares the browser surface in dark mode', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      size: const Size(390, 844),
+      themeMode: AppThemeMode.dark,
+    );
+
+    await tester.tap(find.bySemanticsLabel('Open documents'));
+    await tester.pumpAndSettle();
+
+    final colors = MTheme.of(
+      tester.element(find.byType(DocumentBrowser)),
+    ).colors;
+    expect(colors.card, isNot(colors.popover));
+    // ManyUI's sheet paints the card surface the browser uses as a pane.
+    final surfaces = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(MSheet),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => box.decoration)
+        .whereType<BoxDecoration>()
+        .map((decoration) => decoration.color);
+    expect(surfaces.first, colors.card);
+    expect(surfaces, isNot(contains(colors.popover)));
+  });
+
   testWidgets('compact document actions close the browser sheet first', (
     tester,
   ) async {

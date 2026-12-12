@@ -15,8 +15,8 @@ dependencies:
     sdk: flutter
   manyui:
     git:
-      url: https://github.com/ManyMath/ManyUI.git
-      ref: d5b8881a8a582ef0f6f5989addd6ab1fd4ef144c
+      url: ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git
+      ref: e06d1d5258fb03cbded11cf652214791bf4aee2d
       path: manyui
   ratex: ^0.0.1
   ratex_dart: ^0.0.1
