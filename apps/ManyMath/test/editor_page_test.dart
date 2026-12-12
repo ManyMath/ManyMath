@@ -10,6 +10,7 @@ import 'package:manymath/src/document_store.dart';
 import 'package:manymath/src/document_view.dart';
 import 'package:manymath/src/editor_page.dart';
 import 'package:manymath/src/file_actions_button.dart';
+import 'package:manymath/src/find_replace.dart';
 import 'package:manymath/src/formula_check.dart';
 import 'package:manymath/src/latex_document.dart';
 import 'package:manymath/src/page_setup.dart';
@@ -972,6 +973,249 @@ Content.
 
     expect(editable.controller.text, r'\textbf{hello} world');
     expect(store.documents.single.source, r'\textbf{hello} world');
+  });
+
+  group('find and replace', () {
+    const source = r'Let $x$ be real. Then X and x agree.';
+
+    Future<DocumentStore> openFind(
+      WidgetTester tester, {
+      bool replace = false,
+    }) async {
+      final store = await pumpEditor(tester, initialSource: source);
+      await tester.tap(find.byType(EditableText).first);
+      await tester.pump();
+      if (replace) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      } else {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      }
+      await tester.pump();
+      await tester.pump();
+      return store;
+    }
+
+    TextEditingController sourceController(WidgetTester tester) => tester
+        .widget<EditableText>(
+          find.byWidgetPredicate(
+            (w) =>
+                w is EditableText &&
+                w.focusNode.debugLabel == 'LaTeX source editor',
+          ),
+        )
+        .controller;
+
+    Finder field(String label) => find.descendant(
+      of: find.byType(FindBar),
+      matching: find.byWidgetPredicate(
+        (w) => w is MTextField && w.semanticLabel == label,
+      ),
+    );
+
+    Future<void> typeIn(WidgetTester tester, String label, String text) async {
+      await tester.enterText(
+        find.descendant(of: field(label), matching: find.byType(EditableText)),
+        text,
+      );
+      await tester.pump();
+    }
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      bool shift = false,
+    }) async {
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+
+    testWidgets('Ctrl+F finds, steps through and closes', (tester) async {
+      await openFind(tester);
+      expect(field('Find'), findsOneWidget);
+      expect(field('Replace with'), findsNothing);
+
+      await typeIn(tester, 'Find', 'x');
+      expect(find.text('1 of 3'), findsOneWidget);
+      expect(
+        sourceController(tester).selection,
+        const TextSelection(baseOffset: 5, extentOffset: 6),
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('2 of 3'), findsOneWidget);
+      expect(sourceController(tester).selection.start, 22);
+
+      await press(tester, LogicalKeyboardKey.enter, shift: true);
+      await press(tester, LogicalKeyboardKey.enter, shift: true);
+      expect(find.text('3 of 3'), findsOneWidget);
+      expect(sourceController(tester).selection.start, 28);
+
+      await tester.tap(find.bySemanticsLabel(RegExp('^Match case: off')));
+      await tester.pump();
+      expect(find.text('2 of 2'), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(FindBar), findsNothing);
+      final editor = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editor.focusNode.hasFocus, isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('Ctrl+F starts from the selected text', (tester) async {
+      await pumpEditor(tester, initialSource: source);
+      await tester.tap(find.byType(EditableText).first);
+      await tester.pump();
+      sourceController(tester).selection = const TextSelection(
+        baseOffset: 11,
+        extentOffset: 15,
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('1 of 1'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: field('Find'),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        'real',
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('replace changes one match, replace all the rest, and undo '
+        'brings them back', (tester) async {
+      final store = await openFind(tester, replace: true);
+      expect(field('Replace with'), findsOneWidget);
+      await typeIn(tester, 'Find', 'x');
+      await typeIn(tester, 'Replace with', 'y');
+      // Undo history groups changes less than half a second apart.
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.tap(find.text('Replace'));
+      await tester.pump();
+      expect(
+        sourceController(tester).text,
+        r'Let $y$ be real. Then X and x agree.',
+      );
+      expect(find.text('1 of 2'), findsOneWidget);
+      // The replacement goes through the editor's own change handling.
+      expect(store.documents.single.source, sourceController(tester).text);
+      expect(find.text('Changes pending'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Replace all'));
+      await tester.pump();
+      expect(
+        sourceController(tester).text,
+        r'Let $y$ be real. Then y and y agree.',
+      );
+      expect(find.text('Replaced 2'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+
+      await press(tester, LogicalKeyboardKey.escape);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(
+        sourceController(tester).text,
+        r'Let $y$ be real. Then X and x agree.',
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(sourceController(tester).text, source);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('Ctrl+H from an open find bar goes to the replacement', (
+      tester,
+    ) async {
+      await openFind(tester);
+      await typeIn(tester, 'Find', 'x');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump();
+      FocusNode focusOf(String label) => tester
+          .widget<EditableText>(
+            find.descendant(
+              of: field(label),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode;
+      expect(focusOf('Replace with').hasFocus, isTrue);
+      expect(find.text('1 of 3'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('a match below the fold scrolls into view', (tester) async {
+      await pumpEditor(
+        tester,
+        initialSource: '${List.filled(200, 'line').join('\n')}\nneedle',
+      );
+      await tester.tap(find.byType(EditableText).first);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump();
+      await typeIn(tester, 'Find', 'needle');
+      await tester.pump();
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (w) =>
+                w is EditableText &&
+                w.focusNode.debugLabel == 'LaTeX source editor',
+          ),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.pixels, greaterThan(1000));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets('the Mac opens replace with Option-Command-F', (tester) async {
+      await pumpEditor(tester, initialSource: source);
+      await tester.tap(find.byType(EditableText).first);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      await tester.pump();
+      expect(field('Replace with'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('the find bar fits a phone', (tester) async {
+      await pumpEditor(
+        tester,
+        initialSource: source,
+        size: const Size(390, 844),
+      );
+      await tester.tap(find.bySemanticsLabel('Find and replace'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Show replace'));
+      await tester.pump();
+      expect(field('Replace with'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('a formula problem selects its exact source range', (

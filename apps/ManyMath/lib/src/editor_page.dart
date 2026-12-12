@@ -13,6 +13,7 @@ import 'document_store.dart';
 import 'document_view.dart';
 import 'editor_toolbar.dart';
 import 'error_panel.dart';
+import 'find_replace.dart';
 import 'file_actions_button.dart';
 import 'formula_check.dart';
 import 'latex_document.dart';
@@ -142,7 +143,7 @@ class EditorPage extends StatefulWidget {
 class _EditorPageState extends State<EditorPage>
     implements TextSelectionGestureDetectorBuilderDelegate {
   late ManyMathDocument _document;
-  late final TextEditingController _source;
+  late final HighlightingTextController _source;
   final FocusNode _sourceFocus = FocusNode(debugLabel: 'LaTeX source editor');
 
   /// Replaced on every document switch: EditableText keeps its undo history
@@ -170,6 +171,9 @@ class _EditorPageState extends State<EditorPage>
   bool _changesPending = false;
   bool _documentsVisible = true;
   bool _problemsExpanded = false;
+  bool _findOpen = false;
+  bool _replaceOpen = false;
+  final GlobalKey<FindBarState> _findBar = GlobalKey<FindBarState>();
 
   /// Problems the last completed render found; edits clear [_issues] (their
   /// offsets go stale) but not this.
@@ -201,6 +205,10 @@ class _EditorPageState extends State<EditorPage>
 
   DocumentStore get store => widget.store;
 
+  bool get _isApple =>
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   /// Whether the Documents pane is part of the current layout; recorded by
   /// the layout builder so maximizing only folds panes that are shown.
   bool _documentsShown = true;
@@ -228,7 +236,7 @@ class _EditorPageState extends State<EditorPage>
             ? documents.first
             : store.create(name: 'Untitled', source: blankTemplate.source));
     store.lastOpenedId = _document.id;
-    _source = TextEditingController(text: _document.source);
+    _source = HighlightingTextController(text: _document.source);
     store.onPersistError = _handlePersistError;
     final loadError = store.takeLoadError();
     if (loadError != null) {
@@ -442,6 +450,61 @@ class _EditorPageState extends State<EditorPage>
       if (!mounted || _source.selection.start != start) return;
       editableTextKey.currentState?.bringIntoView(TextPosition(offset: start));
     });
+  }
+
+  /// Opens the find bar, or moves focus back to it. Text selected in the
+  /// source becomes the search when it is a short single line; with the bar
+  /// already in use the selection is only its current match.
+  void _openFind({required bool replace}) {
+    final selection = _source.selection;
+    String? seed;
+    if (_sourceFocus.hasFocus && selection.isValid && !selection.isCollapsed) {
+      final selected = selection.textInside(_source.text);
+      if (selected.length <= 200 && !selected.contains('\n')) seed = selected;
+    }
+    // The bar takes focus once it is built; until then keys typed straight
+    // after the shortcut must not land in the source.
+    if (_sourceFocus.hasFocus) _sourceFocus.unfocus();
+    setState(() {
+      _replaceOpen = replace || (_findOpen && _replaceOpen);
+      _findOpen = true;
+      _compactSurface = EditorSurface.source;
+      if (_sourceMinimized) _sourceMinimized = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final bar = _findBar.currentState;
+      if (!mounted || bar == null) return;
+      if (replace && (seed != null || bar.hasQuery)) {
+        bar.focusReplacement(seed: seed);
+      } else {
+        bar.focusQuery(seed: seed);
+      }
+    });
+  }
+
+  void _closeFind() {
+    setState(() {
+      _findOpen = false;
+      _replaceOpen = false;
+    });
+    _source.clearHighlights();
+    _sourceFocus.requestFocus();
+  }
+
+  /// Selects a match in the source without taking focus from the find bar.
+  void _revealMatch(TextRange match) {
+    final end = match.end.clamp(0, _source.text.length);
+    final start = match.start.clamp(0, end);
+    _source.selection = TextSelection(baseOffset: start, extentOffset: end);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _source.selection.start != start) return;
+      editableTextKey.currentState?.bringIntoView(TextPosition(offset: start));
+    });
+  }
+
+  void _editFromFind(TextEditingValue value) {
+    _source.value = value;
+    _sourceChanged(_source.text);
   }
 
   /// Formatting shortcuts edit the source only while it has focus; with the
@@ -828,6 +891,21 @@ class _EditorPageState extends State<EditorPage>
             _applySnippetShortcut(snippetInlineMath),
         const SingleActivator(LogicalKeyboardKey.keyM, meta: true): () =>
             _applySnippetShortcut(snippetInlineMath),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            _openFind(replace: false),
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+            _openFind(replace: false),
+        // Ctrl+H deletes backward in macOS text fields, so the Mac uses the
+        // platform's own Option-Command-F for replace.
+        if (!_isApple)
+          const SingleActivator(LogicalKeyboardKey.keyH, control: true): () =>
+              _openFind(replace: true),
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          meta: true,
+          alt: true,
+        ): () =>
+            _openFind(replace: true),
       },
       child: Focus(
         autofocus: true,
@@ -1128,6 +1206,13 @@ class _EditorPageState extends State<EditorPage>
                     },
                   ),
                 ),
+              MIconButton(
+                icon: MIconData.search,
+                label: 'Find and replace',
+                size: MButtonSize.xs,
+                onPressed: () =>
+                    _findOpen ? _closeFind() : _openFind(replace: false),
+              ),
               // Panes fold only in the split layout; the compact layout
               // switches between them instead.
               if (showMaximize)
@@ -1153,6 +1238,19 @@ class _EditorPageState extends State<EditorPage>
           const MDivider(),
           EditorToolbar(onApply: _applySnippet),
           const MDivider(),
+          if (_findOpen) ...<Widget>[
+            FindBar(
+              key: _findBar,
+              source: _source,
+              showReplace: _replaceOpen,
+              onReveal: _revealMatch,
+              onEdit: _editFromFind,
+              onClose: _closeFind,
+              onToggleReplace: () =>
+                  setState(() => _replaceOpen = !_replaceOpen),
+            ),
+            const MDivider(),
+          ],
           Expanded(
             child: Semantics(
               label: 'LaTeX source editor',
