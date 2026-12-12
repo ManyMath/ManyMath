@@ -864,30 +864,35 @@ class _EditorPageState extends State<EditorPage>
                 size: MButtonSize.sm,
                 onPressed: _showDocuments,
               ),
-              MButton(
-                semanticLabel: _autoRender
-                    ? 'Auto render: on. Activate to turn off'
-                    : 'Auto render: off. Activate to turn on',
-                variant: _autoRender
-                    ? MButtonVariant.secondary
-                    : MButtonVariant.outline,
-                size: MButtonSize.sm,
-                onPressed: _engineReady
-                    ? () => _setAutoRender(!_autoRender)
-                    : null,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    MIcon(
-                      _autoRender ? MIconData.check : MIconData.play,
-                      size: 15,
-                      excludeFromSemantics: true,
-                    ),
-                    if (MediaQuery.sizeOf(context).width >= 900) ...<Widget>[
-                      const SizedBox(width: 7),
-                      const Text('Auto render'),
+              // Below 900 px the button is an icon alone, so name it on hover.
+              MTooltip(
+                message: 'Auto render',
+                enabled: MediaQuery.sizeOf(context).width < 900,
+                child: MButton(
+                  semanticLabel: _autoRender
+                      ? 'Auto render: on. Activate to turn off'
+                      : 'Auto render: off. Activate to turn on',
+                  variant: _autoRender
+                      ? MButtonVariant.secondary
+                      : MButtonVariant.outline,
+                  size: MButtonSize.sm,
+                  onPressed: _engineReady
+                      ? () => _setAutoRender(!_autoRender)
+                      : null,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      MIcon(
+                        _autoRender ? MIconData.check : MIconData.play,
+                        size: 15,
+                        excludeFromSemantics: true,
+                      ),
+                      if (MediaQuery.sizeOf(context).width >= 900) ...<Widget>[
+                        const SizedBox(width: 7),
+                        const Text('Auto render'),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
               _FileMenu(
@@ -1342,7 +1347,13 @@ class _FileMenuState extends State<_FileMenu> {
           ],
         ),
       ),
-      child: FileActionsButton(label: 'More actions', onPressed: _menu.toggle),
+      child: MTooltip(
+        message: 'More actions',
+        child: FileActionsButton(
+          label: 'More actions',
+          onPressed: _menu.toggle,
+        ),
+      ),
     );
   }
 
@@ -1751,18 +1762,21 @@ class _PreviewFontMenuState extends State<_PreviewFontMenu> {
       ),
       child: SizedBox.square(
         dimension: 32,
-        child: MButton(
-          semanticLabel: 'Preview font: ${fontLabel(widget.previewFont)}',
-          variant: MButtonVariant.ghost,
-          size: MButtonSize.xs,
-          onPressed: _menu.toggle,
-          style: const MButtonStyleDelta(
-            minHeight: 32,
-            padding: EdgeInsets.zero,
-          ),
-          child: const Text(
-            'Aa',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        child: MTooltip(
+          message: 'Preview font',
+          child: MButton(
+            semanticLabel: 'Preview font: ${fontLabel(widget.previewFont)}',
+            variant: MButtonVariant.ghost,
+            size: MButtonSize.xs,
+            onPressed: _menu.toggle,
+            style: const MButtonStyleDelta(
+              minHeight: 32,
+              padding: EdgeInsets.zero,
+            ),
+            child: const Text(
+              'Aa',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
           ),
         ),
       ),
@@ -1848,21 +1862,24 @@ class _PageSetupMenuState extends State<_PageSetupMenu> {
       ),
       child: SizedBox.square(
         dimension: 32,
-        child: MButton(
-          semanticLabel:
-              'Page setup: ${widget.layout.label} layout, '
-              '${widget.pageSize.label}',
-          variant: MButtonVariant.ghost,
-          size: MButtonSize.xs,
-          onPressed: _menu.toggle,
-          style: const MButtonStyleDelta(
-            minHeight: 32,
-            padding: EdgeInsets.zero,
-          ),
-          child: const MIcon(
-            MIconData.fileText,
-            size: 16,
-            excludeFromSemantics: true,
+        child: MTooltip(
+          message: 'Page setup',
+          child: MButton(
+            semanticLabel:
+                'Page setup: ${widget.layout.label} layout, '
+                '${widget.pageSize.label}',
+            variant: MButtonVariant.ghost,
+            size: MButtonSize.xs,
+            onPressed: _menu.toggle,
+            style: const MButtonStyleDelta(
+              minHeight: 32,
+              padding: EdgeInsets.zero,
+            ),
+            child: const MIcon(
+              MIconData.fileText,
+              size: 16,
+              excludeFromSemantics: true,
+            ),
           ),
         ),
       ),
@@ -1891,13 +1908,24 @@ class _AppThemeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox.square(
       dimension: 32,
-      child: MButton(
-        semanticLabel: label,
-        variant: MButtonVariant.ghost,
-        size: MButtonSize.xs,
-        onPressed: onPressed,
-        style: const MButtonStyleDelta(minHeight: 32, padding: EdgeInsets.zero),
-        child: MIcon(icon, size: 16, color: color, excludeFromSemantics: true),
+      child: MTooltip(
+        message: label,
+        child: MButton(
+          semanticLabel: label,
+          variant: MButtonVariant.ghost,
+          size: MButtonSize.xs,
+          onPressed: onPressed,
+          style: const MButtonStyleDelta(
+            minHeight: 32,
+            padding: EdgeInsets.zero,
+          ),
+          child: MIcon(
+            icon,
+            size: 16,
+            color: color,
+            excludeFromSemantics: true,
+          ),
+        ),
       ),
     );
   }

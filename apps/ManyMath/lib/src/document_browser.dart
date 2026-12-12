@@ -206,9 +206,13 @@ class _DocumentActionsState extends State<_DocumentActions> {
           ],
         ),
       ),
-      child: FileActionsButton(
-        label: 'Actions for ${widget.documentName}',
-        onPressed: _menu.toggle,
+      // The label carries the whole document name; the hover text is short.
+      child: MTooltip(
+        message: 'Document actions',
+        child: FileActionsButton(
+          label: 'Actions for ${widget.documentName}',
+          onPressed: _menu.toggle,
+        ),
       ),
     );
   }

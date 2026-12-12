@@ -1,3 +1,6 @@
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +9,7 @@ import 'package:manymath/src/document_browser.dart';
 import 'package:manymath/src/document_store.dart';
 import 'package:manymath/src/document_view.dart';
 import 'package:manymath/src/editor_page.dart';
+import 'package:manymath/src/file_actions_button.dart';
 import 'package:manymath/src/formula_check.dart';
 import 'package:manymath/src/latex_document.dart';
 import 'package:manymath/src/page_setup.dart';
@@ -80,6 +84,23 @@ void main() {
       find.descendant(of: button, matching: find.byType(MIcon)),
       findsNWidgets(2),
     );
+
+    // Icon-only buttons name themselves on hover.
+    for (final message in <String>[
+      'More actions',
+      'Document actions',
+      'Page setup',
+      'Preview font',
+      'Use dark theme',
+    ]) {
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is MTooltip && widget.message == message,
+        ),
+        findsOneWidget,
+        reason: message,
+      );
+    }
 
     await tester.tap(button);
     await tester.pump();
@@ -685,6 +706,104 @@ Content.
     expect(find.text('Changes pending'), findsNothing);
     expect(find.text('Keyboard render'), findsNWidgets(2));
   });
+
+  testWidgets('a menu button\'s hover name never sits over its open menu', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+
+    final button = find.descendant(
+      of: find.byType(MAppHeader),
+      matching: find.byType(FileActionsButton),
+    );
+    bool tooltipShown() => find.text('More actions').evaluate().isNotEmpty;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    // Resting on the button names it.
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tooltipShown(), isTrue);
+
+    // Opening the menu clears the name, and it does not come back while
+    // the pointer stays where it clicked.
+    await mouse.down(tester.getCenter(button));
+    await mouse.up();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Export .tex'), findsOneWidget);
+    expect(tooltipShown(), isFalse);
+
+    // One Escape still closes the menu, and the name stays away while the
+    // pointer rests where it was.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Export .tex'), findsNothing);
+    expect(tooltipShown(), isFalse);
+
+    // Leaving and coming back names the button again.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tooltipShown(), isFalse);
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tooltipShown(), isTrue);
+
+    // A quick click, before the name has appeared, opens a clean menu too.
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await mouse.moveTo(tester.getCenter(button));
+    await tester.pump();
+    await mouse.down(tester.getCenter(button));
+    await mouse.up();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Export .tex'), findsOneWidget);
+    expect(tooltipShown(), isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Export .tex'), findsNothing);
+    // Tooltips follow the pointer only on a mouse platform.
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets(
+    'Escape closes a clicked menu after the browser focuses the page',
+    (tester) async {
+      await pumpEditor(tester);
+
+      final button = find.descendant(
+        of: find.byType(MAppHeader),
+        matching: find.byType(FileActionsButton),
+      );
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Export .tex'), findsOneWidget);
+
+      // On the web, the menu taking focus makes Flutter ask the browser to
+      // focus the page, and the browser's answer arrives as a fresh focus
+      // event for the view.
+      tester.binding.handleViewFocusChanged(
+        ViewFocusEvent(
+          viewId: tester.view.viewId,
+          state: ViewFocusState.focused,
+          direction: ViewFocusDirection.forward,
+        ),
+      );
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Export .tex'), findsNothing);
+    },
+  );
 
   testWidgets('theme action is labeled by the result it produces', (
     tester,
