@@ -995,6 +995,55 @@ Content.
     expect(store.documents.single.source, r'\textbf{hello} world');
   });
 
+  testWidgets('the outline shows a heading in the source and the preview', (
+    tester,
+  ) async {
+    final filler = List.filled(120, 'Filler line.').join('\n\n');
+    final source =
+        '\\section{First part}\n$filler\n\\section{Second part}\n$filler';
+    await pumpEditor(tester, initialSource: source);
+    // The render parses in an isolate; wait for it rather than a fixed time.
+    final preview = find.bySemanticsLabel('Rendered document preview');
+    for (var i = 0; i < 100; i++) {
+      await settleRender(tester);
+      if (find
+          .descendant(of: preview, matching: find.text('First part'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+    }
+
+    await tester.tap(find.bySemanticsLabel('Outline').first);
+    await tester.pump();
+    expect(find.text('First part'), findsWidgets);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MListTile),
+        matching: find.text('Second part'),
+      ),
+    );
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    final editor = tester.widget<EditableText>(find.byType(EditableText));
+    expect(
+      editor.controller.selection,
+      TextSelection.collapsed(offset: source.indexOf(r'\section{Second')),
+    );
+    expect(editor.focusNode.hasFocus, isTrue);
+    expect(editor.scrollController!.offset, greaterThan(500));
+
+    final heading = find.descendant(
+      of: preview,
+      matching: find.text('Second part'),
+    );
+    expect(heading, findsOneWidget);
+    final previewTop = tester.getRect(preview).top;
+    expect(tester.getRect(heading).top - previewTop, inInclusiveRange(0, 120));
+  });
+
   group('find and replace', () {
     const source = r'Let $x$ be real. Then X and x agree.';
 

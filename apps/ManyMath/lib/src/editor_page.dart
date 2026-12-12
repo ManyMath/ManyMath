@@ -174,6 +174,10 @@ class _EditorPageState extends State<EditorPage>
   bool _findOpen = false;
   bool _replaceOpen = false;
   final GlobalKey<FindBarState> _findBar = GlobalKey<FindBarState>();
+  final GlobalKey<DocumentViewState> _documentView =
+      GlobalKey<DocumentViewState>();
+  final ScrollController _sourceScroll = ScrollController();
+  List<OutlineEntry> _outline = const <OutlineEntry>[];
 
   /// Problems the last completed render found; edits clear [_issues] (their
   /// offsets go stale) but not this.
@@ -292,6 +296,7 @@ class _EditorPageState extends State<EditorPage>
     unawaited(store.flush().catchError((_) {}));
     _source.dispose();
     _sourceFocus.dispose();
+    _sourceScroll.dispose();
     super.dispose();
   }
 
@@ -422,6 +427,7 @@ class _EditorPageState extends State<EditorPage>
       }
       _renderedIssueCount = issues.length;
       _blocks = parsed.blocks;
+      _outline = documentOutline(parsed.blocks);
       _macroPreamble = parsed.macroPreamble;
       _issues = issues;
       _wordCount = parsed.words;
@@ -454,6 +460,38 @@ class _EditorPageState extends State<EditorPage>
       editableTextKey.currentState?.bringIntoView(TextPosition(offset: start));
     });
   }
+
+  /// Shows a heading in both panes: the source scrolls its command to the
+  /// top with the caret on it, and the preview scrolls to the heading.
+  void _goToHeading(OutlineEntry entry) {
+    final start = entry.sourceStart;
+    if (start != null) {
+      final offset = start.clamp(0, _source.text.length);
+      _source.selection = TextSelection.collapsed(offset: offset);
+      if (!_compactPreviewShown) _sourceFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final editable = editableTextKey.currentState;
+        if (!mounted || editable == null || !_sourceScroll.hasClients) return;
+        final caret = editable.renderEditable.getLocalRectForCaret(
+          TextPosition(offset: offset),
+        );
+        final position = _sourceScroll.position;
+        position.jumpTo(
+          (position.pixels + caret.top - 8).clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      });
+    }
+    unawaited(_documentView.currentState?.revealBlock(entry.blockIndex));
+  }
+
+  /// Whether the compact layout is showing the preview rather than the
+  /// source; going to a heading there keeps the reader on the preview.
+  bool get _compactPreviewShown =>
+      MediaQuery.sizeOf(context).width < editorCompactBreakpoint &&
+      _compactSurface == EditorSurface.preview;
 
   /// Opens the find bar, or moves focus back to it. Text selected in the
   /// source becomes the search when it is a short single line; with the bar
@@ -1209,6 +1247,7 @@ class _EditorPageState extends State<EditorPage>
                     },
                   ),
                 ),
+              _OutlineMenu(entries: _outline, onSelect: _goToHeading),
               MIconButton(
                 icon: MIconData.search,
                 label: 'Find and replace',
@@ -1271,6 +1310,7 @@ class _EditorPageState extends State<EditorPage>
                           key: editableTextKey,
                           controller: _source,
                           focusNode: _sourceFocus,
+                          scrollController: _sourceScroll,
                           style: theme.typography.code.copyWith(
                             color: theme.colors.foreground,
                             fontFamily: _sourceFontFamily,
@@ -1345,6 +1385,7 @@ class _EditorPageState extends State<EditorPage>
         MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return _PreviewPane(
       key: _previewPaneKey,
+      documentKey: _documentView,
       blocks: _blocks,
       macroPreamble: _macroPreamble,
       zoom: _previewZoom,
@@ -1498,6 +1539,99 @@ class _FileMenuState extends State<_FileMenu> {
   }
 }
 
+/// The document's headings as a menu; choosing one shows it in the source
+/// and the preview.
+class _OutlineMenu extends StatefulWidget {
+  const _OutlineMenu({required this.entries, required this.onSelect});
+
+  final List<OutlineEntry> entries;
+  final ValueChanged<OutlineEntry> onSelect;
+
+  @override
+  State<_OutlineMenu> createState() => _OutlineMenuState();
+}
+
+class _OutlineMenuState extends State<_OutlineMenu> {
+  final MPopoverController _menu = MPopoverController();
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MTheme.of(context);
+    return MPopover(
+      controller: _menu,
+      semanticLabel: 'Outline',
+      popoverBuilder: (context, close) => SizedBox(
+        width: 300,
+        child: widget.entries.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'No section headings',
+                  style: theme.typography.bodySmall.copyWith(
+                    color: theme.colors.mutedForeground,
+                  ),
+                ),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 420),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final entry in widget.entries)
+                        MListTile(
+                          title: Padding(
+                            padding: EdgeInsets.only(
+                              left: 14.0 * (entry.level - 1).clamp(0, 3),
+                            ),
+                            child: Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          onTap: () {
+                            close();
+                            widget.onSelect(entry);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+      child: SizedBox.square(
+        dimension: 32,
+        child: MTooltip(
+          message: 'Outline',
+          child: MButton(
+            semanticLabel: 'Outline',
+            variant: MButtonVariant.ghost,
+            size: MButtonSize.xs,
+            onPressed: _menu.toggle,
+            style: const MButtonStyleDelta(
+              minHeight: 32,
+              padding: EdgeInsets.zero,
+            ),
+            child: const MIcon(
+              MIconData.menu,
+              size: 15,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PaneHeader extends StatelessWidget {
   const _PaneHeader({
     required this.title,
@@ -1594,9 +1728,11 @@ class _PreviewPane extends StatelessWidget {
     required this.maximized,
     required this.onToggleMaximize,
     required this.onMinimize,
+    required this.documentKey,
     super.key,
   });
 
+  final GlobalKey<DocumentViewState> documentKey;
   final List<DocBlock> blocks;
   final String macroPreamble;
   final double zoom;
@@ -1691,6 +1827,7 @@ class _PreviewPane extends StatelessWidget {
           const MDivider(),
           Expanded(
             child: _PreviewContent(
+              documentKey: documentKey,
               blocks: blocks,
               macroPreamble: macroPreamble,
               zoom: zoom,
@@ -1711,6 +1848,7 @@ class _PreviewPane extends StatelessWidget {
 
 class _PreviewContent extends StatefulWidget {
   const _PreviewContent({
+    required this.documentKey,
     required this.blocks,
     required this.macroPreamble,
     required this.zoom,
@@ -1733,6 +1871,7 @@ class _PreviewContent extends StatefulWidget {
   final bool engineLoading;
   final String? engineError;
   final VoidCallback onRetry;
+  final GlobalKey<DocumentViewState> documentKey;
 
   @override
   State<_PreviewContent> createState() => _PreviewContentState();
@@ -1791,6 +1930,7 @@ class _PreviewContentState extends State<_PreviewContent> {
     }
     return RepaintBoundary(
       child: DocumentView(
+        key: preview.documentKey,
         blocks: preview.blocks,
         macroPreamble: preview.macroPreamble,
         zoom: preview.zoom,

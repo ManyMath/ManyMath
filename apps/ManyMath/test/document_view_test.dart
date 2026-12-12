@@ -372,4 +372,43 @@ void main() {
     // of the document.
     expect(copied, 'First paragraph.Second paragraph.');
   });
+
+  for (final paged in <bool>[false, true]) {
+    testWidgets('revealBlock scrolls a far heading to the top '
+        '(${paged ? 'pages' : 'continuous'})', (tester) async {
+      final blocks = <DocBlock>[
+        for (var i = 0; i < 400; i++)
+          if (i == 330)
+            const HeadingBlock(1, <DocInline>[TextRun('Far heading')])
+          else
+            ParagraphBlock(<DocInline>[TextRun('Paragraph $i of filler.')]),
+      ];
+      final key = GlobalKey<DocumentViewState>();
+      await pumpView(
+        tester,
+        const Size(800, 600),
+        DocumentView(
+          key: key,
+          blocks: blocks,
+          pageSize: paged ? PageSize.usLetter : null,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final before = find.text('Far heading');
+      // The continuous list has not built it; the pages have, off screen.
+      if (before.evaluate().isNotEmpty) {
+        expect(tester.getRect(before).top, greaterThan(600));
+      }
+
+      final done = key.currentState!.revealBlock(330);
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await done;
+      final heading = find.text('Far heading');
+      expect(heading, findsOneWidget);
+      final top = tester.getRect(heading).top;
+      expect(top, inInclusiveRange(0, 120));
+    });
+  }
 }

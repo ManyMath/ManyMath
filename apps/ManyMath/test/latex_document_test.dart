@@ -1762,4 +1762,33 @@ In $\sqrtp[3]{8x^3} + \Par{2x - 1}$, simplify each term.
       },
     );
   });
+
+  test('the outline lists headings with their place in the source', () {
+    const source =
+        '% \\section{Commented out}\n'
+        '\\begin{document}\n'
+        '\\begin{abstract}Short.\\end{abstract}\n'
+        '\\section{Limits of \$f\$}\n'
+        'Text.\n'
+        '\\subsection*{The   squeeze theorem}\n'
+        'More.\n'
+        '\\section[Short]{Continuity}\n'
+        '\\end{document}\n';
+    final blocks = parseLatexDocument(source);
+    final outline = documentOutline(blocks);
+    expect(outline.map((e) => e.title), <String>[
+      'Abstract',
+      'Limits of f',
+      'The squeeze theorem',
+      'Continuity',
+    ]);
+    expect(outline.map((e) => e.level), <int>[2, 1, 2, 1]);
+    for (final entry in outline) {
+      expect(blocks[entry.blockIndex], isA<HeadingBlock>());
+    }
+    expect(
+      outline.map((e) => source.substring(e.sourceStart!).split('{').first),
+      <String>[r'\begin', r'\section', r'\subsection*', r'\section[Short]'],
+    );
+  });
 }

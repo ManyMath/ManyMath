@@ -85,11 +85,61 @@ List<DocInline>? _plainMetadata(String? source, List<int>? sourceMap) =>
     source == null ? null : parseInline(source, sourceMap: sourceMap);
 
 final class HeadingBlock extends DocBlock {
-  const HeadingBlock(this.level, this.spans);
+  const HeadingBlock(this.level, this.spans, {this.sourceStart});
 
   /// 1 = `\section`, 2 = `\subsection`, 3 = `\subsubsection`.
   final int level;
   final List<DocInline> spans;
+
+  /// Where the heading command starts in the original document source, when
+  /// the heading comes from one.
+  final int? sourceStart;
+}
+
+/// A heading in a document's outline.
+final class OutlineEntry {
+  const OutlineEntry({
+    required this.level,
+    required this.title,
+    required this.blockIndex,
+    this.sourceStart,
+  });
+
+  final int level;
+  final String title;
+
+  /// The heading's index in the top-level block list.
+  final int blockIndex;
+  final int? sourceStart;
+}
+
+/// The document's top-level headings, in order, with their text flattened.
+List<OutlineEntry> documentOutline(List<DocBlock> blocks) {
+  final entries = <OutlineEntry>[];
+  for (var i = 0; i < blocks.length; i++) {
+    final block = blocks[i];
+    if (block is! HeadingBlock) continue;
+    final title = block.spans
+        .map(
+          (span) => switch (span) {
+            TextRun(:final text) => text,
+            InlineMath(:final latex) => latex,
+          },
+        )
+        .join()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (title.isEmpty) continue;
+    entries.add(
+      OutlineEntry(
+        level: block.level,
+        title: title,
+        blockIndex: i,
+        sourceStart: block.sourceStart,
+      ),
+    );
+  }
+  return entries;
 }
 
 final class ParagraphBlock extends DocBlock {
@@ -1279,7 +1329,9 @@ class _BlockParser {
           if (name == 'abstract') {
             flushParagraph();
             blocks.add(
-              const HeadingBlock(2, [TextRun('Abstract', bold: true)]),
+              HeadingBlock(2, const [
+                TextRun('Abstract', bold: true),
+              ], sourceStart: map[i]),
             );
             blocks.addAll(parse(body, map.sublist(env.end, end)));
             i = next;
@@ -1662,6 +1714,7 @@ class _BlockParser {
                 arg.$1,
                 map.sublist(chapter.end, chapter.end + arg.$1.length),
               ),
+              sourceStart: map[i],
             ),
           );
           i = arg.$2;
@@ -1696,6 +1749,7 @@ class _BlockParser {
                         )
                       : null,
                 ),
+                sourceStart: map[i],
               ),
             );
             i = titleArg.$2;
@@ -1718,6 +1772,7 @@ class _BlockParser {
                 arg.$1,
                 map.sublist(section.end, section.end + arg.$1.length),
               ),
+              sourceStart: map[i],
             ),
           );
           i = arg.$2;
@@ -1739,6 +1794,7 @@ class _BlockParser {
                 arg.$1,
                 map.sublist(dpSection.end, dpSection.end + arg.$1.length),
               ),
+              sourceStart: map[i],
             ),
           );
           i = arg.$2;

@@ -71,7 +71,49 @@ class DocumentView extends StatefulWidget {
   final PageSize? pageSize;
 
   @override
-  State<DocumentView> createState() => _DocumentViewState();
+  State<DocumentView> createState() => DocumentViewState();
+}
+
+/// Records, in [built], which of the lazily built list's blocks exist.
+class _BuiltMarker extends StatefulWidget {
+  const _BuiltMarker({
+    required this.index,
+    required this.built,
+    required this.child,
+  });
+
+  final int index;
+  final Set<int> built;
+  final Widget child;
+
+  @override
+  State<_BuiltMarker> createState() => _BuiltMarkerState();
+}
+
+class _BuiltMarkerState extends State<_BuiltMarker> {
+  @override
+  void initState() {
+    super.initState();
+    widget.built.add(widget.index);
+  }
+
+  @override
+  void didUpdateWidget(_BuiltMarker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index || oldWidget.built != widget.built) {
+      oldWidget.built.remove(oldWidget.index);
+      widget.built.add(widget.index);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.built.remove(widget.index);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Greedy first-fit pagination: packs [heights] (per-block, in document
@@ -96,7 +138,7 @@ List<List<int>> packBlocksIntoPages(List<double> heights, double capacity) {
   return pages;
 }
 
-class _DocumentViewState extends State<DocumentView> {
+class DocumentViewState extends State<DocumentView> {
   // Shadowing getters keep the rendering helpers below written against the
   // old stateless field names.
   List<DocBlock> get blocks => widget.blocks;
@@ -124,10 +166,70 @@ class _DocumentViewState extends State<DocumentView> {
   /// never-settling layout does not re-measure forever.
   static const int _maxVerifyPasses = 8;
 
+  /// The vertical scroll of whichever layout is showing.
+  final ScrollController _scroll = ScrollController();
+
+  /// Keys on blocks that [revealBlock] is looking for, by block index.
+  final Map<int, GlobalKey> _targetKeys = <int, GlobalKey>{};
+
+  /// Indexes of the continuous layout's blocks that are built right now; the
+  /// list builds lazily, so a block far from view has no context yet.
+  final Set<int> _builtBlocks = <int>{};
+
   @override
   void dispose() {
     _verifyTimer?.cancel();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// Scrolls the preview so block [index] sits at the top of the view.
+  ///
+  /// The continuous layout builds blocks lazily, so a block that is far away
+  /// is found by narrowing the scroll offset down until it is built.
+  Future<void> revealBlock(int index) async {
+    if (index < 0 || index >= blocks.length) return;
+    final key = _targetKeys.putIfAbsent(index, GlobalKey.new);
+    setState(() {});
+    var low = 0.0;
+    double? high;
+    for (var attempt = 0; attempt < 40; attempt++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final target = key.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(target, alignment: 0);
+        return;
+      }
+      if (!_scroll.hasClients || widget.pageSize != null) continue;
+      final position = _scroll.position;
+      final max = position.maxScrollExtent;
+      final hi = math.min(high ?? max, max);
+      final double next;
+      if (_builtBlocks.isEmpty) {
+        next = max * index / blocks.length;
+      } else if (index < _builtBlocks.reduce(math.min)) {
+        high = position.pixels;
+        next = (low + position.pixels) / 2;
+      } else {
+        low = position.pixels;
+        next = (position.pixels + hi) / 2;
+        if (next <= position.pixels + 1) {
+          // At the current end of the estimated extent: step on so the list
+          // builds further and the estimate grows.
+          position.jumpTo(
+            math.min(max, position.pixels + position.viewportDimension),
+          );
+          continue;
+        }
+      }
+      position.jumpTo(next.clamp(0, max));
+    }
+  }
+
+  Widget _target(int index, Widget child) {
+    final key = _targetKeys[index];
+    return key == null ? child : KeyedSubtree(key: key, child: child);
   }
 
   @override
@@ -139,6 +241,7 @@ class _DocumentViewState extends State<DocumentView> {
         oldWidget.previewTheme != widget.previewTheme ||
         oldWidget.fontFamily != widget.fontFamily ||
         oldWidget.pageSize != widget.pageSize) {
+      if (oldWidget.blocks != widget.blocks) _targetKeys.clear();
       _pages = null;
       _measureKeys = null;
       _measuredHeights = null;
@@ -230,6 +333,7 @@ class _DocumentViewState extends State<DocumentView> {
       child: SizedBox(
         width: contentWidth,
         child: CustomScrollView(
+          controller: _scroll,
           slivers: <Widget>[
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -259,9 +363,16 @@ class _DocumentViewState extends State<DocumentView> {
                         )
                       : SliverList.builder(
                           itemCount: blocks.length,
-                          itemBuilder: (context, index) => DefaultTextStyle(
-                            style: textStyle,
-                            child: _buildBlock(context, blocks[index]),
+                          itemBuilder: (context, index) => _BuiltMarker(
+                            index: index,
+                            built: _builtBlocks,
+                            child: _target(
+                              index,
+                              DefaultTextStyle(
+                                style: textStyle,
+                                child: _buildBlock(context, blocks[index]),
+                              ),
+                            ),
                           ),
                         ),
                 ),
@@ -325,6 +436,7 @@ class _DocumentViewState extends State<DocumentView> {
         // The vertical viewport: the page stack is taller than the window,
         // so it scrolls like the continuous mode's CustomScrollView.
         child: ListView(
+          controller: _scroll,
           padding: EdgeInsets.zero,
           children: <Widget>[
             Stack(
@@ -462,7 +574,7 @@ class _DocumentViewState extends State<DocumentView> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         for (final i in blockIndexes)
-                          _buildBlock(context, blocks[i]),
+                          _target(i, _buildBlock(context, blocks[i])),
                       ],
                     ),
                   ),
