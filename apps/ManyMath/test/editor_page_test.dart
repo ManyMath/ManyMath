@@ -870,6 +870,26 @@ Content.
     expect(find.text('Save failed'), findsNothing);
   });
 
+  testWidgets('undo returns to the text as loaded after a quick first edit', (
+    tester,
+  ) async {
+    await pumpEditor(tester, initialSource: 'Loaded text');
+    await tester.pump(const Duration(seconds: 1));
+    final editor = find.byType(EditableText);
+    final controller = tester.widget<EditableText>(editor).controller;
+    await tester.tap(editor);
+    await tester.pump();
+    // Typed straight after the click, inside the history's half second.
+    await tester.enterText(editor, 'Loaded text, edited');
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.text, 'Loaded text');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets('undo after switching documents stays within the new one', (
     tester,
   ) async {

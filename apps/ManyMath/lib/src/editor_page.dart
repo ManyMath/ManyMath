@@ -236,7 +236,10 @@ class _EditorPageState extends State<EditorPage>
             ? documents.first
             : store.create(name: 'Untitled', source: blankTemplate.source));
     store.lastOpenedId = _document.id;
-    _source = HighlightingTextController(text: _document.source);
+    // A valid selection lets the editor's undo history record the text as
+    // loaded; without one the first edit has nothing to return to.
+    _source = HighlightingTextController(text: _document.source)
+      ..selection = const TextSelection.collapsed(offset: 0);
     store.onPersistError = _handlePersistError;
     final loadError = store.takeLoadError();
     if (loadError != null) {
@@ -1263,31 +1266,33 @@ class _EditorPageState extends State<EditorPage>
                     color: theme.colors.card,
                     child: Padding(
                       padding: const EdgeInsets.all(16),
-                      child: EditableText(
-                        key: editableTextKey,
-                        controller: _source,
-                        focusNode: _sourceFocus,
-                        style: theme.typography.code.copyWith(
-                          color: theme.colors.foreground,
-                          fontFamily: _sourceFontFamily,
-                          fontFamilyFallback: const <String>[
-                            'ui-monospace',
-                            'Menlo',
-                            'Consolas',
-                            'monospace',
-                          ],
-                          fontSize: 13.5,
-                          height: 1.55,
+                      child: _undoShortcuts(
+                        child: EditableText(
+                          key: editableTextKey,
+                          controller: _source,
+                          focusNode: _sourceFocus,
+                          style: theme.typography.code.copyWith(
+                            color: theme.colors.foreground,
+                            fontFamily: _sourceFontFamily,
+                            fontFamilyFallback: const <String>[
+                              'ui-monospace',
+                              'Menlo',
+                              'Consolas',
+                              'monospace',
+                            ],
+                            fontSize: 13.5,
+                            height: 1.55,
+                          ),
+                          cursorColor: theme.colors.foreground,
+                          backgroundCursorColor: theme.colors.foreground,
+                          selectionColor: theme.colors.ring.withValues(
+                            alpha: 0.25,
+                          ),
+                          keyboardType: TextInputType.multiline,
+                          maxLines: null,
+                          expands: true,
+                          onChanged: _sourceChanged,
                         ),
-                        cursorColor: theme.colors.foreground,
-                        backgroundCursorColor: theme.colors.foreground,
-                        selectionColor: theme.colors.ring.withValues(
-                          alpha: 0.25,
-                        ),
-                        keyboardType: TextInputType.multiline,
-                        maxLines: null,
-                        expands: true,
-                        onChanged: _sourceChanged,
                       ),
                     ),
                   ),
@@ -1305,6 +1310,33 @@ class _EditorPageState extends State<EditorPage>
             ),
         ],
       ),
+    );
+  }
+
+  /// In a browser, Flutter leaves undo to the page's hidden text field,
+  /// which knows only what was typed: a toolbar snippet or a replacement
+  /// could not be undone. The editor's own undo history records every change,
+  /// so the source sends undo and redo there instead.
+  Widget _undoShortcuts({required Widget child}) {
+    if (!kIsWeb) return child;
+    final apple = _isApple;
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.keyZ, control: !apple, meta: apple):
+            const UndoTextIntent(SelectionChangedCause.keyboard),
+        SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          shift: true,
+          control: !apple,
+          meta: apple,
+        ): const RedoTextIntent(
+          SelectionChangedCause.keyboard,
+        ),
+        if (!apple)
+          const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+              const RedoTextIntent(SelectionChangedCause.keyboard),
+      },
+      child: child,
     );
   }
 
