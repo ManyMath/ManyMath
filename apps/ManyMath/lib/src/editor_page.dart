@@ -738,8 +738,9 @@ class _EditorPageState extends State<EditorPage>
   Future<void> _deleteDocument(ManyMathDocument document) async {
     final confirmed = await showMConfirmDialog(
       context,
-      title: 'Delete document?',
-      message: 'Delete "${document.name}"? This cannot be undone.',
+      title: 'Delete "${document.name}"?',
+      message:
+          'The document is removed from this device. This cannot be undone.',
       confirmLabel: 'Delete',
       confirmVariant: MButtonVariant.destructive,
     );

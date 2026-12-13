@@ -202,7 +202,23 @@ class _DocumentActionsState extends State<_DocumentActions> {
           children: <Widget>[
             _item('Rename', DocumentAction.rename, close),
             _item('Duplicate', DocumentAction.duplicate, close),
-            _item('Delete', DocumentAction.delete, close),
+            // Destructive, but quiet: the confirmation dialog carries the
+            // filled red button.
+            MButton(
+              variant: MButtonVariant.destructiveGhost,
+              style: const MButtonStyleDelta(
+                minHeight: 40,
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+              onPressed: () {
+                close();
+                widget.onAction(DocumentAction.delete);
+              },
+              child: const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Delete'),
+              ),
+            ),
           ],
         ),
       ),

@@ -1275,6 +1275,49 @@ Content.
     expect(find.text('Ctrl+H'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets('deleting a document is quiet in the menu and named in the '
+      'confirmation', (tester) async {
+    final store = DocumentStore.inMemory(
+      documents: <ManyMathDocument>[
+        ManyMathDocument(
+          id: 'a',
+          name: 'Week 1',
+          source: 'A',
+          updatedAt: DateTime.utc(2026),
+        ),
+        ManyMathDocument(
+          id: 'b',
+          name: 'Week 2',
+          source: 'B',
+          updatedAt: DateTime.utc(2026),
+        ),
+      ],
+    );
+    await pumpEditor(tester, store: store);
+    await tester.tap(find.bySemanticsLabel('Actions for Week 2').last);
+    await tester.pump();
+
+    final delete = find.widgetWithText(MButton, 'Delete');
+    expect(
+      tester.widget<MButton>(delete).variant,
+      MButtonVariant.destructiveGhost,
+    );
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete "Week 2"?'), findsOneWidget);
+    expect(
+      find.text(
+        'The document is removed from this device. This cannot be undone.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(MButton, 'Delete').last);
+    await tester.pumpAndSettle();
+    expect(store.byId('b'), isNull);
+    expect(store.byId('a'), isNotNull);
+  });
+
   group('find and replace', () {
     const source = r'Let $x$ be real. Then X and x agree.';
 
