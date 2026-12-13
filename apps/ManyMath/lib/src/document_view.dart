@@ -355,7 +355,7 @@ class DocumentViewState extends State<DocumentView> {
                           child: DefaultTextStyle(
                             style: textStyle,
                             child: Text(
-                              'No rendered content',
+                              'Nothing to show yet. Write in the source to see it typeset here.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: _palette.dimText),
                             ),
@@ -485,7 +485,7 @@ class DocumentViewState extends State<DocumentView> {
                             child: DefaultTextStyle(
                               style: textStyle,
                               child: Text(
-                                'No rendered content',
+                                'Nothing to show yet. Write in the source to see it typeset here.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(color: _palette.dimText),
                               ),

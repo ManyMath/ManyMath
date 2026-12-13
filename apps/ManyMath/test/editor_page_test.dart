@@ -16,6 +16,7 @@ import 'package:manymath/src/latex_document.dart';
 import 'package:manymath/src/page_setup.dart';
 import 'package:manymath/src/papers.dart';
 import 'package:manymath/src/preview_theme.dart';
+import 'package:manymath/src/tex_files.dart';
 import 'package:manymath/src/theme.dart';
 import 'package:manyui/manyui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,6 +40,8 @@ void main() {
     List<FormulaIssue> Function(List<DocBlock>)? formulaChecker,
     bool persistentStorage = true,
     AppThemeMode themeMode = AppThemeMode.light,
+    Future<ImportedTexDocument?> Function()? openTex,
+    Future<String?> Function(String, String)? saveTex,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -64,6 +67,8 @@ void main() {
         formulaChecker: formulaChecker ?? (_) => const <FormulaIssue>[],
         initialThemeMode: themeMode,
         persistentStorage: persistentStorage,
+        openTex: openTex ?? () async => null,
+        saveTex: saveTex ?? (_, _) async => null,
       ),
     );
     await tester.pump();
@@ -337,9 +342,47 @@ void main() {
     );
     await pumpEditor(tester, store: store);
 
-    expect(find.text('Could not save the local document.'), findsOneWidget);
+    expect(
+      find.text(
+        'Could not save the document on this device. Export it as .tex to keep a copy.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Save failed'), findsOneWidget);
     expect(store.documents, hasLength(papers.length));
+  });
+
+  testWidgets('a failing save is announced once while typing continues', (
+    tester,
+  ) async {
+    final store = await DocumentStore.load(
+      preferences: QuotaPreferences(<String, Object>{}),
+    );
+    await pumpEditor(tester, store: store);
+    expect(
+      find.text(
+        'Could not save the document on this device. Export it as .tex to keep a copy.',
+      ),
+      findsOneWidget,
+    );
+
+    for (final text in <String>['One', 'One two', 'One two three']) {
+      await tester.enterText(
+        find.bySemanticsLabel('LaTeX source editor'),
+        text,
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    // The badge keeps reporting the failure; the toast does not pile up.
+    expect(find.text('Save failed'), findsOneWidget);
+    expect(
+      find.text(
+        'Could not save the document on this device. Export it as .tex to keep a copy.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('recovered data can be copied and dismissed', (tester) async {
@@ -676,7 +719,12 @@ Content.
 
     expect(attempts, 1);
     expect(find.text('Renderer unavailable'), findsNWidgets(2));
-    expect(find.textContaining('renderer did not start'), findsOneWidget);
+    // The reader gets a plain sentence, not the engine's exception text.
+    expect(
+      find.text('The typesetting engine could not be loaded.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('renderer did not start'), findsNothing);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
@@ -805,6 +853,75 @@ Content.
       expect(find.text('Export .tex'), findsNothing);
     },
   );
+
+  testWidgets('a failed import or export says so without the error text', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      openTex: () async => throw const FileSystemLikeError(
+        'PathAccessException: /home/someone/private/notes.tex (errno 13)',
+      ),
+      saveTex: (_, _) async => throw StateError('NotAllowedError: denied'),
+    );
+
+    Future<void> choose(String item) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MAppHeader),
+          matching: find.byType(FileActionsButton),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text(item));
+      await settleRender(tester);
+    }
+
+    await choose('Import .tex');
+    expect(
+      find.text(
+        'Could not import that file. Choose a .tex file saved as plain text.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('errno'), findsNothing);
+    expect(find.textContaining('/home/someone'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await choose('Export .tex');
+    expect(
+      find.text(
+        'Could not export the document. Try again, or use Copy source.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('NotAllowedError'), findsNothing);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('import opens the file as a new document', (tester) async {
+    final store = await pumpEditor(
+      tester,
+      openTex: () async =>
+          (name: 'Homework', contents: r'\section{One} Text $x$.'),
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MAppHeader),
+        matching: find.byType(FileActionsButton),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Import .tex'));
+    await settleRender(tester);
+
+    expect(store.documents.map((d) => d.name), contains('Homework'));
+    expect(find.text('Imported Homework'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('theme action is labeled by the result it produces', (
     tester,
@@ -993,6 +1110,22 @@ Content.
 
     expect(editable.controller.text, r'\textbf{hello} world');
     expect(store.documents.single.source, r'\textbf{hello} world');
+  });
+
+  testWidgets('an outline without headings says how to add one', (
+    tester,
+  ) async {
+    await pumpEditor(tester, initialSource: 'Just a paragraph.');
+    await tester.tap(find.bySemanticsLabel('Outline').first);
+    await tester.pump();
+
+    expect(
+      find.text(
+        r'No section headings yet. Add \section{...} to the source to list '
+        'it here.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the outline shows a heading in the source and the preview', (
@@ -1697,4 +1830,13 @@ Content.
 
     expect(documentView().pageSize, isNull);
   });
+}
+
+class FileSystemLikeError implements Exception {
+  const FileSystemLikeError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

@@ -235,7 +235,7 @@ void main() {
 
     expect(find.bySemanticsLabel('Page 1 of 3'), findsOneWidget);
     expect(find.bySemanticsLabel('Page 3 of 3'), findsOneWidget);
-    expect(find.text('No rendered content'), findsNothing);
+    expect(find.textContaining('Nothing to show yet'), findsNothing);
   });
 
   testWidgets('theorem notes and proof titles read as amsthm sets them', (

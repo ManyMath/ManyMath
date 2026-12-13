@@ -10,8 +10,8 @@ void openPrintWindow(String html) {
   final win = web.window.open('', '_blank');
   if (win == null) {
     throw StateError(
-      'The browser blocked the print window. Allow pop-ups for this site '
-      'and try again.',
+      'Could not open the print window. Allow pop-ups for this site and '
+      'try again.',
     );
   }
   final doc = win.document;

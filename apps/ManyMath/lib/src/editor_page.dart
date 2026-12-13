@@ -127,6 +127,8 @@ class EditorPage extends StatefulWidget {
     this.engineInitializer,
     this.formulaChecker,
     this.persistentStorage = true,
+    this.openTex = openTexFile,
+    this.saveTex = saveTexFile,
     super.key,
   });
 
@@ -136,6 +138,13 @@ class EditorPage extends StatefulWidget {
   final Future<void> Function()? engineInitializer;
   final List<FormulaIssue> Function(List<DocBlock>)? formulaChecker;
   final bool persistentStorage;
+
+  /// Picks and reads a `.tex` file; null when the reader cancels.
+  final Future<ImportedTexDocument?> Function() openTex;
+
+  /// Saves a document's source as a `.tex` file and returns where it went,
+  /// or null when the reader cancels.
+  final Future<String?> Function(String name, String source) saveTex;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -187,6 +196,11 @@ class _EditorPageState extends State<EditorPage>
   bool _printing = false;
   String? _engineError;
   String? _saveError;
+
+  /// Whether the current run of failed saves has had its toast. Typing
+  /// retries the save on every keystroke; the status bar badge stays up
+  /// throughout, so one toast per run is enough.
+  bool _saveFailureAnnounced = false;
   double _previewZoom = 1;
   PreviewLayout _previewLayout = PreviewLayout.continuous;
   PageSize _pageSize = PageSize.usLetter;
@@ -307,10 +321,14 @@ class _EditorPageState extends State<EditorPage>
       _saving = false;
       _saveError = error.toString();
     });
+    if (_saveFailureAnnounced) return;
+    _saveFailureAnnounced = true;
     showMToast(
       context,
       semanticLabel: 'Document could not be saved',
-      builder: (_) => const Text('Could not save the local document.'),
+      builder: (_) => const Text(
+        'Could not save the document on this device. Export it as .tex to keep a copy.',
+      ),
     );
   }
 
@@ -328,11 +346,14 @@ class _EditorPageState extends State<EditorPage>
       });
       unawaited(_render());
     } on Object catch (error) {
+      // The engine's own message is written for whoever builds the app, so
+      // it goes to the log and the preview states the failure plainly.
+      debugPrint('ManyMath: the typesetting engine failed to load: $error');
       if (!mounted) return;
       setState(() {
         _engineLoading = false;
         _engineReady = false;
-        _engineError = '$error';
+        _engineError = 'The typesetting engine could not be loaded.';
       });
     }
   }
@@ -357,6 +378,7 @@ class _EditorPageState extends State<EditorPage>
     } on DocumentPersistenceException {
       return;
     }
+    _saveFailureAnnounced = false;
     if (!mounted || revision != _saveRevision) return;
     setState(() => _saving = false);
   }
@@ -437,6 +459,8 @@ class _EditorPageState extends State<EditorPage>
   }
 
   Future<void> _saveNow() async {
+    // An explicit save is answered even if the failure was already announced.
+    _saveFailureAnnounced = false;
     store.updateSource(_document.id, _source.text);
     store.save();
     final revision = ++_saveRevision;
@@ -728,7 +752,7 @@ class _EditorPageState extends State<EditorPage>
 
   Future<void> _importTex() async {
     try {
-      final imported = await openTexFile();
+      final imported = await widget.openTex();
       if (imported == null || !mounted) return;
       final document = store.create(
         name: imported.name,
@@ -741,11 +765,16 @@ class _EditorPageState extends State<EditorPage>
         builder: (_) => Text('Imported ${imported.name}'),
       );
     } on Object catch (error) {
+      // The exception text names paths and platform errors; it goes to the
+      // log and the reader gets the outcome.
+      debugPrint('ManyMath: import failed: $error');
       if (!mounted) return;
       showMToast(
         context,
         semanticLabel: 'LaTeX import failed',
-        builder: (_) => Text('Could not import: $error'),
+        builder: (_) => const Text(
+          'Could not import that file. Choose a .tex file saved as plain text.',
+        ),
       );
     }
   }
@@ -753,7 +782,7 @@ class _EditorPageState extends State<EditorPage>
   Future<void> _exportTex() async {
     await _saveNow();
     try {
-      final destination = await saveTexFile(_document.name, _source.text);
+      final destination = await widget.saveTex(_document.name, _source.text);
       if (destination == null || !mounted) return;
       showMToast(
         context,
@@ -761,11 +790,14 @@ class _EditorPageState extends State<EditorPage>
         builder: (_) => Text('Exported $destination'),
       );
     } on Object catch (error) {
+      debugPrint('ManyMath: export failed: $error');
       if (!mounted) return;
       showMToast(
         context,
         semanticLabel: 'LaTeX export failed',
-        builder: (_) => Text('Could not export: $error'),
+        builder: (_) => const Text(
+          'Could not export the document. Try again, or use Copy source.',
+        ),
       );
     }
   }
@@ -802,10 +834,16 @@ class _EditorPageState extends State<EditorPage>
       );
     } on Object catch (error) {
       if (!mounted) return;
+      // A StateError here carries a sentence written for the reader (a
+      // blocked pop-up); anything else goes to the log only.
+      if (error is! StateError) debugPrint('ManyMath: print failed: $error');
+      final message = error is StateError
+          ? error.message
+          : 'Could not prepare the document for printing. Try again once the preview has rendered.';
       showMToast(
         context,
         semanticLabel: 'Print failed',
-        builder: (_) => Text('Could not prepare print: $error'),
+        builder: (_) => Text(message),
       );
     } finally {
       if (mounted) setState(() => _printing = false);
@@ -1594,7 +1632,8 @@ class _OutlineMenuState extends State<_OutlineMenu> {
             ? Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  'No section headings',
+                  'No section headings yet. Add \\section{...} to the '
+                  'source to list it here.',
                   style: theme.typography.bodySmall.copyWith(
                     color: theme.colors.mutedForeground,
                   ),

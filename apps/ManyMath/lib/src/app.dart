@@ -7,6 +7,7 @@ import 'document_store.dart';
 import 'editor_page.dart';
 import 'formula_check.dart';
 import 'latex_document.dart';
+import 'tex_files.dart';
 import 'theme.dart';
 
 class ManyMathApp extends StatefulWidget {
@@ -16,6 +17,8 @@ class ManyMathApp extends StatefulWidget {
     this.formulaChecker,
     this.initialThemeMode,
     this.persistentStorage = true,
+    this.openTex = openTexFile,
+    this.saveTex = saveTexFile,
     super.key,
   });
 
@@ -24,6 +27,8 @@ class ManyMathApp extends StatefulWidget {
   final List<FormulaIssue> Function(List<DocBlock>)? formulaChecker;
   final AppThemeMode? initialThemeMode;
   final bool persistentStorage;
+  final Future<ImportedTexDocument?> Function() openTex;
+  final Future<String?> Function(String name, String source) saveTex;
 
   @override
   State<ManyMathApp> createState() => _ManyMathAppState();
@@ -98,6 +103,8 @@ class _ManyMathAppState extends State<ManyMathApp> with WidgetsBindingObserver {
         engineInitializer: widget.engineInitializer,
         formulaChecker: widget.formulaChecker,
         persistentStorage: widget.persistentStorage,
+        openTex: widget.openTex,
+        saveTex: widget.saveTex,
         themeMode: _themeMode,
         onCycleTheme: _cycleTheme,
       ),
