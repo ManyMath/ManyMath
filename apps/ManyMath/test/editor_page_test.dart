@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/gestures.dart';
@@ -708,7 +710,9 @@ Content.
     expect(find.text('Changes pending'), findsOneWidget);
   });
 
-  testWidgets('renderer failure offers a working retry', (tester) async {
+  testWidgets('an engine failure shows one plain screen with Try again', (
+    tester,
+  ) async {
     var attempts = 0;
     Future<void> initialize() async {
       attempts += 1;
@@ -718,21 +722,75 @@ Content.
     await pumpEditor(tester, engineInitializer: initialize);
 
     expect(attempts, 1);
-    expect(find.text('Renderer unavailable'), findsNWidgets(2));
-    // The reader gets a plain sentence, not the engine's exception text.
+    expect(find.text('ManyMath could not start'), findsOneWidget);
     expect(
-      find.text('The typesetting engine could not be loaded.'),
+      find.text('Your documents are still saved on this device.'),
       findsOneWidget,
     );
+    // The reader gets a plain sentence, not the engine's exception text,
+    // and the editor is not drawn behind it.
     expect(find.textContaining('renderer did not start'), findsNothing);
+    expect(find.bySemanticsLabel('LaTeX source editor'), findsNothing);
 
-    await tester.tap(find.text('Retry'));
+    // Off the web, there is no page to reload: the button starts the engine
+    // again and needs no advice about connections or browsers.
+    expect(find.textContaining('reload the page'), findsNothing);
+    await tester.tap(find.text('Try again'));
     await tester.pump();
     await settleRender(tester);
 
     expect(attempts, 2);
-    expect(find.bySemanticsLabel(RegExp('^Preview status')), findsNothing);
-    expect(find.text('Renderer unavailable'), findsNothing);
+    expect(find.text('ManyMath could not start'), findsNothing);
+    expect(find.bySemanticsLabel('LaTeX source editor'), findsOneWidget);
+  });
+
+  testWidgets('the failure screen does not promise saved documents when '
+      'nothing is stored', (tester) async {
+    await pumpEditor(
+      tester,
+      persistentStorage: false,
+      engineInitializer: () async => throw StateError('no engine'),
+    );
+
+    expect(find.text('ManyMath could not start'), findsOneWidget);
+    expect(find.textContaining('saved on this device'), findsNothing);
+  });
+
+  testWidgets('an engine that never answers gives up after its timeout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final never = Completer<void>();
+    await tester.pumpWidget(
+      ManyMathApp(
+        store: DocumentStore.inMemory(
+          documents: <ManyMathDocument>[
+            ManyMathDocument(
+              id: 'a',
+              name: 'Waiting',
+              source: 'A',
+              updatedAt: DateTime.utc(2026),
+            ),
+          ],
+        ),
+        engineInitializer: () => never.future,
+        formulaChecker: (_) => const <FormulaIssue>[],
+        initialThemeMode: AppThemeMode.light,
+        persistentStorage: true,
+        openTex: () async => null,
+        saveTex: (_, _) async => null,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 29));
+    expect(find.text('ManyMath could not start'), findsNothing);
+    expect(find.text('Loading engine'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('ManyMath could not start'), findsOneWidget);
   });
 
   testWidgets('Control Enter renders while the source editor is focused', (

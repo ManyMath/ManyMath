@@ -12,6 +12,7 @@ import 'document_browser.dart';
 import 'document_store.dart';
 import 'document_view.dart';
 import 'editor_toolbar.dart';
+import 'engine_failure.dart';
 import 'error_panel.dart';
 import 'find_replace.dart';
 import 'file_actions_button.dart';
@@ -21,6 +22,7 @@ import 'page_setup.dart';
 import 'preview_theme.dart';
 import 'print.dart';
 import 'print_document.dart';
+import 'reload.dart';
 import 'shortcuts_help.dart';
 import 'templates.dart';
 import 'tex_files.dart';
@@ -127,6 +129,7 @@ class EditorPage extends StatefulWidget {
     this.engineInitializer,
     this.formulaChecker,
     this.persistentStorage = true,
+    this.engineTimeout = const Duration(seconds: 30),
     this.openTex = openTexFile,
     this.saveTex = saveTexFile,
     super.key,
@@ -138,6 +141,9 @@ class EditorPage extends StatefulWidget {
   final Future<void> Function()? engineInitializer;
   final List<FormulaIssue> Function(List<DocBlock>)? formulaChecker;
   final bool persistentStorage;
+
+  /// How long the engine may take to start before the editor gives up on it.
+  final Duration engineTimeout;
 
   /// Picks and reads a `.tex` file; null when the reader cancels.
   final Future<ImportedTexDocument?> Function() openTex;
@@ -194,7 +200,7 @@ class _EditorPageState extends State<EditorPage>
   int _renderedIssueCount = 0;
   bool _saving = false;
   bool _printing = false;
-  String? _engineError;
+  bool _engineFailed = false;
   String? _saveError;
 
   /// Whether the current run of failed saves has had its toast. Typing
@@ -335,10 +341,11 @@ class _EditorPageState extends State<EditorPage>
   Future<void> _initializeEngine() async {
     setState(() {
       _engineLoading = true;
-      _engineError = null;
+      _engineFailed = false;
     });
     try {
-      await (widget.engineInitializer ?? RatexFlutter.ensureInitialized)();
+      await (widget.engineInitializer ?? RatexFlutter.ensureInitialized)()
+          .timeout(widget.engineTimeout);
       if (!mounted) return;
       setState(() {
         _engineLoading = false;
@@ -353,8 +360,18 @@ class _EditorPageState extends State<EditorPage>
       setState(() {
         _engineLoading = false;
         _engineReady = false;
-        _engineError = 'The typesetting engine could not be loaded.';
+        _engineFailed = true;
       });
+    }
+  }
+
+  /// The failure screen's Reload: a fresh page on the web, where the engine
+  /// is fetched again, and another start elsewhere.
+  void _reloadAfterFailure() {
+    if (canReloadPage) {
+      reloadPage();
+    } else {
+      unawaited(_initializeEngine());
     }
   }
 
@@ -932,7 +949,6 @@ class _EditorPageState extends State<EditorPage>
   /// the current source without problems.
   String? get _renderStatus {
     if (_engineLoading) return 'Loading engine';
-    if (_engineError != null) return 'Renderer unavailable';
     if (_changesPending) return 'Changes pending';
     if (_issues.isNotEmpty) {
       return '${_issues.length} problem${_issues.length == 1 ? '' : 's'}';
@@ -962,6 +978,13 @@ class _EditorPageState extends State<EditorPage>
       ),
       _ => (MIconData.sun, null, 'Use light theme'),
     };
+    if (_engineFailed) {
+      return EngineFailureScreen(
+        onReload: _reloadAfterFailure,
+        reloadsPage: canReloadPage,
+        documentsKept: widget.persistentStorage,
+      );
+    }
     final renderStatus = _renderStatus;
 
     return CallbackShortcuts(
@@ -1021,7 +1044,7 @@ class _EditorPageState extends State<EditorPage>
                     label: 'Preview status: $renderStatus',
                     excludeSemantics: true,
                     child: MBadge(
-                      variant: _engineError == null && _issues.isEmpty
+                      variant: _issues.isEmpty
                           ? MBadgeVariant.secondary
                           : MBadgeVariant.destructive,
                       child: Text(renderStatus),
@@ -1459,8 +1482,6 @@ class _EditorPageState extends State<EditorPage>
       onPreviewLayoutChanged: (value) => setState(() => _previewLayout = value),
       onPageSizeChanged: (value) => setState(() => _pageSize = value),
       engineLoading: _engineLoading,
-      engineError: _engineError,
-      onRetry: _initializeEngine,
       onZoomOut: _previewZoom <= minPreviewZoom
           ? null
           : () => _setZoom(_previewZoom - 0.1),
@@ -1781,8 +1802,6 @@ class _PreviewPane extends StatelessWidget {
     required this.onPreviewLayoutChanged,
     required this.onPageSizeChanged,
     required this.engineLoading,
-    required this.engineError,
-    required this.onRetry,
     required this.onZoomOut,
     required this.onResetZoom,
     required this.onZoomIn,
@@ -1806,8 +1825,6 @@ class _PreviewPane extends StatelessWidget {
   final ValueChanged<PreviewLayout> onPreviewLayoutChanged;
   final ValueChanged<PageSize> onPageSizeChanged;
   final bool engineLoading;
-  final String? engineError;
-  final VoidCallback onRetry;
   final VoidCallback? onZoomOut;
   final VoidCallback? onResetZoom;
   final VoidCallback? onZoomIn;
@@ -1897,8 +1914,6 @@ class _PreviewPane extends StatelessWidget {
               previewLayout: previewLayout,
               pageSize: pageSize,
               engineLoading: engineLoading,
-              engineError: engineError,
-              onRetry: onRetry,
             ),
           ),
         ],
@@ -1918,8 +1933,6 @@ class _PreviewContent extends StatefulWidget {
     required this.previewLayout,
     required this.pageSize,
     required this.engineLoading,
-    required this.engineError,
-    required this.onRetry,
   });
 
   final List<DocBlock> blocks;
@@ -1930,8 +1943,6 @@ class _PreviewContent extends StatefulWidget {
   final PreviewLayout previewLayout;
   final PageSize pageSize;
   final bool engineLoading;
-  final String? engineError;
-  final VoidCallback onRetry;
   final GlobalKey<DocumentViewState> documentKey;
 
   @override
@@ -1957,33 +1968,12 @@ class _PreviewContentState extends State<_PreviewContent> {
         oldWidget.previewFont != widget.previewFont ||
         oldWidget.previewLayout != widget.previewLayout ||
         oldWidget.pageSize != widget.pageSize ||
-        oldWidget.engineLoading != widget.engineLoading ||
-        oldWidget.engineError != widget.engineError) {
+        oldWidget.engineLoading != widget.engineLoading) {
       _content = _buildContent(widget);
     }
   }
 
   Widget _buildContent(_PreviewContent preview) {
-    if (preview.engineError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: MAlert(
-            title: 'Renderer unavailable',
-            variant: MAlertVariant.destructive,
-            message: preview.engineError!,
-            maxWidth: 520,
-            actions: <Widget>[
-              MButton(
-                variant: MButtonVariant.outline,
-                onPressed: preview.onRetry,
-                child: const Text('Retry'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
     if (preview.engineLoading) {
       return const Center(
         child: MLoadingState(message: 'Loading typesetting engine'),

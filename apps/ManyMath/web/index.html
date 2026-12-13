@@ -46,8 +46,8 @@
 </head>
 <body>
   <div class="boot-status">
-    <span class="boot-status__message" role="status" aria-live="polite">Loading ManyMath Editor</span>
-    <button class="boot-status__retry" type="button" hidden>Retry</button>
+    <span class="boot-status__message" role="status" aria-live="polite">Loading ManyMath</span>
+    <button class="boot-status__retry" type="button" hidden>Reload</button>
   </div>
   <script>
     const bootStatus = document.querySelector('.boot-status');
@@ -58,11 +58,17 @@
       bootMessage.textContent = message;
       bootRetry.hidden = false;
     };
+    const BOOT_FAILED =
+      'ManyMath could not start. Check your connection and reload the page.';
     const CRITICAL_BOOT_ASSET =
       /flutter_bootstrap\.js|main\.dart\.js|ratex_ffi\.wasm|canvaskit/;
     let bootDone = false;
     const startupTimer = setTimeout(
-      () => showBootFailure('ManyMath Editor is taking longer than expected.'),
+      () =>
+        showBootFailure(
+          'ManyMath is taking longer than expected. Check your connection ' +
+            'and reload the page.',
+        ),
       15000,
     );
     bootRetry.addEventListener('click', () => location.reload());
@@ -76,13 +82,13 @@
         // Resource errors on non-critical assets (icons, fonts) are not
         // fatal; script errors and critical asset failures are.
         if (url && !CRITICAL_BOOT_ASSET.test(url)) return;
-        showBootFailure('ManyMath Editor could not start.');
+        showBootFailure(BOOT_FAILED);
       },
       { capture: true },
     );
     window.addEventListener('unhandledrejection', () => {
       if (bootDone) return;
-      showBootFailure('ManyMath Editor could not start.');
+      showBootFailure(BOOT_FAILED);
     });
     new MutationObserver((_, observer) => {
       if (document.querySelector('flutter-view')) {
