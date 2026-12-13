@@ -1,12 +1,12 @@
 {
-    "name": "ManyMath Editor",
+    "name": "ManyMath",
     "short_name": "ManyMath",
     "start_url": "/edit/",
     "scope": "/edit/",
     "display": "standalone",
     "background_color": "#F3F6F4",
     "theme_color": "#2E7D32",
-    "description": "A focused LaTeX mathematics editor powered by RaTeX.",
+    "description": "A LaTeX editor with a typeset preview of the mathematics.",
     "prefer_related_applications": false,
     "icons": [
         {

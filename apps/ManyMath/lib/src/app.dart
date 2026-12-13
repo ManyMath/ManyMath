@@ -80,7 +80,7 @@ class _ManyMathAppState extends State<ManyMathApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MWidgetsApp(
-      title: 'ManyMath Editor',
+      title: 'ManyMath',
       color: manyMathGreen,
       theme: switch (_themeMode) {
         AppThemeMode.night => manyMathNightTheme(),

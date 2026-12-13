@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = manymath
+PRODUCT_NAME = ManyMath
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = com.manymath.editor
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Joshua Babb and ManyMath LLC
+PRODUCT_COPYRIGHT = Copyright © 2026 ManyMath LLC. All rights reserved.
