@@ -9,6 +9,7 @@ import 'package:ratex/ratex.dart';
 import 'latex_document.dart';
 import 'page_setup.dart';
 import 'preview_theme.dart';
+import 'theme.dart';
 import 'tikz_diagram.dart';
 
 /// The bundled brand code face, first in every monospace stack so `\texttt`
@@ -20,6 +21,7 @@ const List<String> monoFontFallback = <String>[
   'Menlo',
   'Consolas',
   'monospace',
+  ...symbolFontFallback,
 ];
 
 /// Monospace runs render slightly below the surrounding size: JetBrains
@@ -276,6 +278,7 @@ class DocumentViewState extends State<DocumentView> {
               fontFamilyFallback: fontFamily == monoFontFamily
                   ? monoFontFallback
                   : const <String>[
+                      ...symbolFontFallback,
                       'Georgia',
                       'Times New Roman',
                       'Noto Serif',

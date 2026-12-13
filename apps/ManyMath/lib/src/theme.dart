@@ -37,15 +37,58 @@ extension AppThemeModeCycling on AppThemeMode {
   };
 }
 
+/// Bundled fonts for the characters the text fonts lack: superscript and
+/// subscript digits (footnote marks among them), proof end marks, check
+/// marks, arrows and other symbols. Without them the web engine fetches Noto
+/// fonts from fonts.gstatic.com, or draws empty boxes when it is kept on the
+/// app's own origin.
+const List<String> symbolFontFallback = <String>[
+  'Noto Serif Scripts',
+  'Noto Sans Math',
+  'Noto Sans Symbols 2',
+];
+
+// Roboto goes ahead of the symbol fonts: on the web none of the workbench
+// families exist, and Noto Sans Math has Latin letters of its own, so without
+// it the interface would be set in the math font.
+TextStyle _withSymbols(TextStyle style) => style.copyWith(
+  fontFamilyFallback: <String>[
+    ...?style.fontFamilyFallback,
+    'Roboto',
+    ...symbolFontFallback,
+  ],
+);
+
+/// ManyUI's workbench type with the symbol fonts behind every slot, so
+/// document names, headings in the outline and problem text in the chrome
+/// show the same characters as the preview.
+final MTypography manyMathTypography = () {
+  const base = MTypography.workbench();
+  return MTypography(
+    displayLarge: _withSymbols(base.displayLarge),
+    displaySmall: _withSymbols(base.displaySmall),
+    headlineLarge: _withSymbols(base.headlineLarge),
+    headlineSmall: _withSymbols(base.headlineSmall),
+    title: _withSymbols(base.title),
+    body: _withSymbols(base.body),
+    bodySmall: _withSymbols(base.bodySmall),
+    label: _withSymbols(base.label),
+    caption: _withSymbols(base.caption),
+    code: _withSymbols(base.code),
+  );
+}();
+
 MThemeData manyMathLightTheme() {
-  return MThemeData.workbenchLight(primary: manyMathGreen);
+  return MThemeData.workbenchLight(
+    primary: manyMathGreen,
+  ).copyWith(typography: manyMathTypography);
 }
 
 MThemeData manyMathDarkTheme() {
   return MThemeData.workbenchDark(
     primary: manyMathGreenDark,
     primaryForeground: const Color(0xFF0E1E12),
-  );
+  ).copyWith(typography: manyMathTypography);
 }
 
 /// Green-on-black terminal theme: the same layering as night mode with
@@ -77,7 +120,7 @@ MThemeData manyMathTerminalTheme() {
       input: const Color(0xFF184018),
       ring: green,
     ),
-    typography: const MTypography.workbench(),
+    typography: manyMathTypography,
     radius: 7,
   );
 }
@@ -112,7 +155,7 @@ MThemeData manyMathNightTheme() {
       input: const Color(0xFF401818),
       ring: red,
     ),
-    typography: const MTypography.workbench(),
+    typography: manyMathTypography,
     radius: 7,
   );
 }

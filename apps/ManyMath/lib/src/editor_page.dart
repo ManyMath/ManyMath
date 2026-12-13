@@ -1394,12 +1394,7 @@ class _EditorPageState extends State<EditorPage>
                           style: theme.typography.code.copyWith(
                             color: theme.colors.foreground,
                             fontFamily: _sourceFontFamily,
-                            fontFamilyFallback: const <String>[
-                              'ui-monospace',
-                              'Menlo',
-                              'Consolas',
-                              'monospace',
-                            ],
+                            fontFamilyFallback: monoFontFallback,
                             fontSize: 13.5,
                             height: 1.55,
                           ),

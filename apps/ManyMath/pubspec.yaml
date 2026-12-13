@@ -30,7 +30,28 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets:
+    - fonts/roboto/LICENSE.txt
+    - fonts/noto/OFL.txt
   fonts:
+    # Flutter web downloads a family named "Roboto" from fonts.gstatic.com
+    # unless the app declares it. Bundled so the app makes no outside
+    # request.
+    - family: Roboto
+      fonts:
+        - asset: fonts/roboto/Roboto-Regular.ttf
+    # Glyph fallbacks for characters the text fonts lack (proof marks,
+    # check marks, superscript and subscript digits, math symbols), which
+    # the web engine would otherwise fetch from fonts.gstatic.com.
+    - family: Noto Sans Math
+      fonts:
+        - asset: fonts/noto/NotoSansMath-Regular.ttf
+    - family: Noto Sans Symbols 2
+      fonts:
+        - asset: fonts/noto/NotoSansSymbols2-Regular.ttf
+    - family: Noto Serif Scripts
+      fonts:
+        - asset: fonts/noto/NotoSerif-Scripts.ttf
     - family: Latin Modern Roman
       fonts:
         - asset: fonts/lmroman10-regular.otf
