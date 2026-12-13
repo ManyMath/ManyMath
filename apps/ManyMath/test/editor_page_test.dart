@@ -1044,6 +1044,46 @@ Content.
     expect(tester.getRect(heading).top - previewTop, inInclusiveRange(0, 120));
   });
 
+  testWidgets('the file menu lists the keyboard shortcuts for the platform', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MAppHeader),
+        matching: find.byType(FileActionsButton),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Keyboard shortcuts'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ctrl+F'), findsOneWidget);
+    expect(find.text('Ctrl+H'), findsOneWidget);
+    expect(find.text('Ctrl+Enter'), findsOneWidget);
+    expect(find.text('Cmd+F'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Keyboard shortcuts'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('the Mac shortcuts list uses Cmd', (tester) async {
+    await pumpEditor(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MAppHeader),
+        matching: find.byType(FileActionsButton),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Keyboard shortcuts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cmd+F'), findsOneWidget);
+    expect(find.text('Option+Cmd+F'), findsOneWidget);
+    expect(find.text('Ctrl+H'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   group('find and replace', () {
     const source = r'Let $x$ be real. Then X and x agree.';
 

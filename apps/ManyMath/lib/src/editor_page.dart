@@ -21,6 +21,7 @@ import 'page_setup.dart';
 import 'preview_theme.dart';
 import 'print.dart';
 import 'print_document.dart';
+import 'shortcuts_help.dart';
 import 'templates.dart';
 import 'tex_files.dart';
 import 'theme.dart';
@@ -848,6 +849,23 @@ class _EditorPageState extends State<EditorPage>
     if (mounted) afterClose?.call();
   }
 
+  Future<void> _showShortcuts() {
+    return showMDialog<void>(
+      context,
+      semanticLabel: 'Keyboard shortcuts',
+      builder: (dialogContext) => MDialogContent(
+        title: 'Keyboard shortcuts',
+        content: ShortcutsHelp(apple: _isApple),
+        actions: <Widget>[
+          MButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showAbout() {
     return showMDialog<void>(
       context,
@@ -1023,6 +1041,7 @@ class _EditorPageState extends State<EditorPage>
                 onExport: _exportTex,
                 onPrint: _printDocument,
                 onCopy: _copySource,
+                onShortcuts: _showShortcuts,
                 onAbout: _showAbout,
               ),
               _AppThemeButton(
@@ -1469,6 +1488,7 @@ class _FileMenu extends StatefulWidget {
     required this.onExport,
     required this.onPrint,
     required this.onCopy,
+    required this.onShortcuts,
     required this.onAbout,
   });
 
@@ -1479,6 +1499,7 @@ class _FileMenu extends StatefulWidget {
   final VoidCallback onExport;
   final VoidCallback onPrint;
   final VoidCallback onCopy;
+  final VoidCallback onShortcuts;
   final VoidCallback onAbout;
 
   @override
@@ -1514,6 +1535,7 @@ class _FileMenuState extends State<_FileMenu> {
             if (kIsWeb) _item('Print / PDF…', widget.onPrint, close),
             _item('Copy source', widget.onCopy, close),
             const MDivider(),
+            _item('Keyboard shortcuts', widget.onShortcuts, close),
             _item('About ManyMath', widget.onAbout, close),
           ],
         ),
