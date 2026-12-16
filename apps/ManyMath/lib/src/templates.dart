@@ -15,6 +15,9 @@ const blankTemplate = DocumentTemplate(
   name: 'Blank',
   description: 'An empty document skeleton.',
   source: r'''
+\documentclass{article}
+\usepackage{amsmath}
+
 \title{Untitled}
 \author{}
 \date{}
@@ -31,6 +34,9 @@ const problemSetTemplate = DocumentTemplate(
   name: 'Problem set',
   description: 'Numbered problems with space for worked solutions.',
   source: r'''
+\documentclass{article}
+\usepackage{amsmath}
+
 \title{Problem Set 1}
 \author{Your Name}
 \date{Due Friday}
@@ -67,6 +73,9 @@ const lectureNotesTemplate = DocumentTemplate(
   name: 'Lecture notes',
   description: 'Sectioned notes with definitions and examples.',
   source: r'''
+\documentclass{article}
+\usepackage{amsmath}
+
 \title{Lecture 1: Limits}
 \author{Course Notes}
 \date{}

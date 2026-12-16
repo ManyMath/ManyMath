@@ -29,4 +29,41 @@ void main() {
       }
     },
   );
+
+  test('templates carry the preamble pdflatex needs to compile them as '
+      'exported', () {
+    for (final template in documentTemplates) {
+      final preamble = template.source.substring(
+        0,
+        template.source.indexOf(r'\begin{document}'),
+      );
+      expect(
+        preamble.trimLeft(),
+        startsWith(r'\documentclass{article}'),
+        reason: template.name,
+      );
+      // align and \implies come from amsmath.
+      expect(
+        preamble,
+        contains(r'\usepackage{amsmath}'),
+        reason: template.name,
+      );
+    }
+  });
+
+  test('the preamble does not change what the preview shows', () {
+    for (final template in documentTemplates) {
+      final body = template.source.substring(
+        template.source.indexOf(r'\title{'),
+      );
+      expect(
+        parseLatexDocument(template.source).map((b) => b.runtimeType),
+        parseLatexDocument(body).map((b) => b.runtimeType),
+        reason: template.name,
+      );
+      final title = parseLatexDocument(template.source).first as TitleBlock;
+      final bareTitle = parseLatexDocument(body).first as TitleBlock;
+      expect(title.title, bareTitle.title, reason: template.name);
+    }
+  });
 }
