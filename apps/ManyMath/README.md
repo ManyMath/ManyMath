@@ -8,13 +8,19 @@ The ManyMath web distribution contains a website and an editor:
 The editor keeps multiple documents in local device storage, includes built-in
 templates, and imports or exports standard `.tex` files. Formatting snippets,
 a word count, formula diagnostics, and exact click-to-source selection are
-available in desktop and compact layouts. Use Render or `Ctrl`/`Cmd`+`Enter`
-to update the preview, or enable Auto render to update it as you type.
+available in desktop and compact layouts. Press `Ctrl`/`Cmd`+`Enter` to update
+the preview, or enable Auto render to update it as you type.
 This release does not include accounts, collaboration, or cloud storage.
 
-The document parser supports a subset of LaTeX around the RaTeX math engine: document metadata and `\maketitle`, sections, paragraphs,
-inline math, basic emphasis, single-level lists, comments, and common display
-math delimiters and environments.
+The document parser supports a subset of LaTeX around the RaTeX math engine:
+document metadata and `\maketitle`, sections, paragraphs and text styles,
+nested lists, theorem and proof environments, tables, figure captions,
+footnotes, code listings, simple TikZ diagrams, cross-references, citations to
+a `thebibliography` list, comments, and display math. Preamble `\newcommand`
+definitions apply to the math. It does not load document classes or packages,
+follow `\input` or `\include`, read BibTeX or biblatex files, or show
+`\includegraphics` images. Exported `.tex` files hold the source exactly as
+written, so a document with its preamble compiles with a TeX distribution.
 
 ## Build the web distribution
 
