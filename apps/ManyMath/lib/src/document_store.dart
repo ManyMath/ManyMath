@@ -263,7 +263,7 @@ class DocumentStore extends ChangeNotifier {
           name: papers[index].name,
           source: papers[index].source,
           updatedAt: timestamp,
-          seedKey: papers[index].name,
+          seedKey: papers[index].key,
           seedDigest: seedSourceDigest(papers[index].source),
         ),
     ];
@@ -297,9 +297,9 @@ class DocumentStore extends ChangeNotifier {
         if (doc.seedKey != null) doc.seedKey!,
     };
     for (final paper in papers) {
-      if (keyed.contains(paper.name)) continue;
+      if (keyed.contains(paper.key)) continue;
       var index = documents.indexWhere(
-        (doc) => doc.seedKey == null && doc.name == paper.name,
+        (doc) => doc.seedKey == null && doc.name == paper.key,
       );
       if (index < 0) {
         index = documents.indexWhere(
@@ -308,25 +308,35 @@ class DocumentStore extends ChangeNotifier {
       }
       if (index < 0) continue;
       documents[index] = documents[index].copyWith(
-        seedKey: paper.name,
+        seedKey: paper.key,
         seedDigest: seedSourceDigest(paper.source),
       );
-      keyed.add(paper.name);
+      keyed.add(paper.key);
       changed = true;
     }
 
-    // Pass 2: refresh unmodified seed docs whose paper source has changed.
+    // Pass 2: refresh seed docs from their paper. A document still under
+    // the paper's full title takes the short one, since that title was ours,
+    // and an unedited one takes the paper's current source.
     for (var i = 0; i < documents.length; i++) {
       final doc = documents[i];
-      if (doc.seedKey == null || !doc.isUneditedSeed) continue;
+      if (doc.seedKey == null) continue;
       for (final paper in papers) {
-        if (paper.name != doc.seedKey) continue;
-        if (paper.source == doc.source) break; // already current
-        documents[i] = doc.copyWith(
-          source: paper.source,
-          seedDigest: seedSourceDigest(paper.source),
-        );
-        changed = true;
+        if (paper.key != doc.seedKey) continue;
+        var updated = doc;
+        if (doc.name == paper.key && paper.name != paper.key) {
+          updated = updated.copyWith(name: paper.name);
+        }
+        if (doc.isUneditedSeed && paper.source != doc.source) {
+          updated = updated.copyWith(
+            source: paper.source,
+            seedDigest: seedSourceDigest(paper.source),
+          );
+        }
+        if (!identical(updated, doc)) {
+          documents[i] = updated;
+          changed = true;
+        }
         break;
       }
     }
@@ -340,8 +350,7 @@ class DocumentStore extends ChangeNotifier {
     final timestamp = now();
     var seedIndex = documents.length;
     for (final paper in papers) {
-      if (seededKeys.contains(paper.name) ||
-          removedSeeds.contains(paper.name)) {
+      if (seededKeys.contains(paper.key) || removedSeeds.contains(paper.key)) {
         continue;
       }
       documents.add(
@@ -352,7 +361,7 @@ class DocumentStore extends ChangeNotifier {
           name: paper.name,
           source: paper.source,
           updatedAt: timestamp,
-          seedKey: paper.name,
+          seedKey: paper.key,
           seedDigest: seedSourceDigest(paper.source),
         ),
       );

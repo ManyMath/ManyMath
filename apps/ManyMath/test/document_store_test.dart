@@ -176,7 +176,7 @@ void main() {
 
     final reloaded = await DocumentStore.load();
     expect(reloaded.byId(copy.id)?.seedKey, isNull);
-    expect(reloaded.byId(paper.id)?.seedKey, papers.first.name);
+    expect(reloaded.byId(paper.id)?.seedKey, papers.first.key);
     expect(reloaded.remove(copy.id), isTrue);
     await reloaded.close();
 
@@ -189,7 +189,7 @@ void main() {
     final afterPaper = await DocumentStore.load();
     expect(
       afterPaper.documents.map((document) => document.seedKey),
-      isNot(contains(papers.first.name)),
+      isNot(contains(papers.first.key)),
     );
   });
 
@@ -198,7 +198,7 @@ void main() {
       DocumentStore.documentsStorageKey: jsonEncode(<Object?>[
         <String, Object?>{
           'id': 'legacy',
-          'name': papers.first.name,
+          'name': papers.first.key,
           'source': '${papers.first.source}\n% local edit',
           'updatedAt': 1234,
         },
@@ -207,7 +207,7 @@ void main() {
 
     final store = await DocumentStore.load();
     final migrated = store.byId('legacy')!;
-    expect(migrated.seedKey, papers.first.name);
+    expect(migrated.seedKey, papers.first.key);
     expect(migrated.seedDigest, seedSourceDigest(papers.first.source));
     expect(migrated.isUneditedSeed, isFalse);
     expect(migrated.source, endsWith('% local edit'));
@@ -220,7 +220,7 @@ void main() {
         <String, Object?>{'id': 42},
       ]),
       DocumentStore.removedSeedsStorageKey: jsonEncode(<String>[
-        papers.first.name,
+        papers.first.key,
       ]),
     });
 
@@ -228,7 +228,7 @@ void main() {
     expect(store.documents, hasLength(papers.length - 1));
     expect(
       store.documents.map((document) => document.seedKey),
-      isNot(contains(papers.first.name)),
+      isNot(contains(papers.first.key)),
     );
   });
 
@@ -249,18 +249,18 @@ void main() {
       DocumentStore.documentsStorageKey: jsonEncode(<Object?>[
         <String, Object?>{
           'id': 'unedited',
-          'name': papers.first.name,
+          'name': papers.first.key,
           'source': 'an older printing',
           'updatedAt': 1234,
-          'seedKey': papers.first.name,
+          'seedKey': papers.first.key,
           'seedSource': 'an older printing',
         },
         <String, Object?>{
           'id': 'edited',
-          'name': papers.last.name,
+          'name': papers.last.key,
           'source': edited,
           'updatedAt': 1234,
-          'seedKey': papers.last.name,
+          'seedKey': papers.last.key,
           'seedSource': 'an older printing of the last paper',
         },
       ]),
@@ -276,6 +276,43 @@ void main() {
     )!;
     expect(raw, isNot(contains('"seedSource"')));
     expect(raw, contains(seedSourceDigest(papers.first.source)));
+  });
+
+  test('a seed stored under its full title takes the short one', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      DocumentStore.documentsStorageKey: jsonEncode(<Object?>[
+        <String, Object?>{
+          'id': 'full-title',
+          'name': papers.first.key,
+          'source': '${papers.first.source}\n% mine',
+          'updatedAt': 1234,
+          'seedKey': papers.first.key,
+          'seedDigest': seedSourceDigest(papers.first.source),
+        },
+        <String, Object?>{
+          'id': 'renamed',
+          'name': 'My copy of the guide',
+          'source': papers.last.source,
+          'updatedAt': 1234,
+          'seedKey': papers.last.key,
+          'seedDigest': seedSourceDigest(papers.last.source),
+        },
+      ]),
+    });
+
+    final store = await DocumentStore.load();
+    expect(papers.first.name, isNot(papers.first.key));
+    expect(store.byId('full-title')?.name, papers.first.name);
+    expect(store.byId('full-title')?.source, endsWith('% mine'));
+    expect(store.byId('renamed')?.name, 'My copy of the guide');
+    expect(
+      store.byId('full-title')?.updatedAt,
+      DateTime.fromMillisecondsSinceEpoch(1234),
+    );
+    await store.close();
+
+    final reloaded = await DocumentStore.load();
+    expect(reloaded.byId('full-title')?.name, papers.first.name);
   });
 
   test('explicitly removed seed docs are not reinjected on reload', () async {

@@ -8,8 +8,17 @@ import 'papers/rage_guide.dart';
 /// complex, hand-written formatting rather than only the toy templates in
 /// `templates.dart`.
 class PaperDocument {
-  const PaperDocument({required this.name, required this.source});
+  const PaperDocument({
+    required this.key,
+    required this.name,
+    required this.source,
+  });
 
+  /// The paper's full title, which it was first bundled under. Stored seed
+  /// documents and removed papers are recorded by it, so it never changes.
+  final String key;
+
+  /// The short title the document list shows.
   final String name;
   final String source;
 }
@@ -18,18 +27,21 @@ class PaperDocument {
 /// root `.tex` file (none of them `\input` or `\include` another file).
 const papers = <PaperDocument>[
   PaperDocument(
-    name:
+    key:
         'FROSTLASS: Flexible Ring-Oriented Schnorr-like Thresholdized '
         'Linkably Anonymous Signature Scheme',
+    name: 'FROSTLASS signature scheme',
     source: frostlassThresholdizationSource,
   ),
   PaperDocument(
-    name: 'Serai Monero Networks Audit',
+    key: 'Serai Monero Networks Audit',
+    name: 'Serai Monero networks audit',
     source: frostlassCodeAuditSource,
   ),
   PaperDocument(
-    name: 'A Cryptographic and Implementation Review of Rage',
+    key: 'A Cryptographic and Implementation Review of Rage',
+    name: 'Rage security review',
     source: rageAuditSource,
   ),
-  PaperDocument(name: 'Rage Guide', source: rageGuideSource),
+  PaperDocument(key: 'Rage Guide', name: 'Rage guide', source: rageGuideSource),
 ];
