@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manymath/src/app.dart';
+import 'package:manymath/src/branding.dart';
 import 'package:manymath/src/document_browser.dart';
 import 'package:manymath/src/document_store.dart';
 import 'package:manymath/src/document_view.dart';
@@ -79,7 +82,7 @@ void main() {
     return documentStore;
   }
 
-  testWidgets('file menu button shows a document glyph with an ellipsis', (
+  testWidgets('file menu button shows the overflow glyph alone', (
     tester,
   ) async {
     await pumpEditor(tester);
@@ -88,10 +91,9 @@ void main() {
       (widget) => widget is MButton && widget.semanticLabel == 'More actions',
     );
     expect(button, findsOneWidget);
-    expect(
-      find.descendant(of: button, matching: find.byType(MIcon)),
-      findsNWidgets(2),
-    );
+    final icons = find.descendant(of: button, matching: find.byType(MIcon));
+    expect(icons, findsOneWidget);
+    expect(tester.widget<MIcon>(icons).icon, MIconData.moreHorizontal);
 
     // Icon-only buttons name themselves on hover.
     for (final message in <String>[
@@ -1560,6 +1562,153 @@ Content.
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets(
+    'a phone header keeps the name and a short badge whole',
+    (tester) async {
+      bool cut(Finder text) => tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: text, matching: find.byType(RichText)).first,
+          )
+          .didExceedMaxLines;
+
+      // Lay the header out in the face it uses on the web, Roboto; the test
+      // font's square glyphs are far wider. Flutter tests map every unknown
+      // family to the test font before any fallback, so Roboto is loaded under
+      // the workbench type's first family.
+      final roboto = FontLoader('Avenir Next')
+        ..addFont(
+          Future<ByteData>.value(
+            ByteData.sublistView(
+              File('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
+            ),
+          ),
+        );
+      await tester.runAsync(roboto.load);
+
+      for (final width in <double>[390, 320]) {
+        for (final status in <String>['1 problem', 'Changes pending']) {
+          await tester.pumpWidget(const SizedBox());
+          await pumpEditor(
+            tester,
+            size: Size(width, 844),
+            initialSource: r'Before $broken$ after',
+            formulaChecker: (_) => const <FormulaIssue>[
+              FormulaIssue(
+                latex: 'broken',
+                message: 'Unknown command',
+                displayMode: false,
+                errorStart: 8,
+                errorEnd: 14,
+              ),
+            ],
+          );
+          if (status == 'Changes pending') {
+            await tester.enterText(find.byType(EditableText), 'Edited');
+            await tester.pump();
+          }
+          final reason = '$status at $width px';
+
+          // Only the badge on screen is in the semantics tree; it reads whole
+          // (the short form when the full one does not fit), and so does the
+          // product name, which stays the heading.
+          final badge = find.bySemanticsLabel('Preview status: $status');
+          expect(badge, findsOneWidget, reason: reason);
+          expect(cut(badge), isFalse, reason: reason);
+          final title = find.bySemanticsLabel('ManyMath');
+          expect(cut(title), isFalse, reason: reason);
+          expect(tester.getSemantics(title).headingLevel, 1);
+
+          final menu = find.byType(FileActionsButton);
+          expect(tester.getRect(menu).right, lessThanOrEqualTo(width));
+          if (width >= 390) {
+            // One row: the mark, the badge and the actions share a centre line.
+            final mark = find.byType(ManyMathMark);
+            final row = tester.getCenter(menu).dy;
+            expect(
+              tester.getCenter(badge).dy,
+              moreOrLessEquals(row, epsilon: 1),
+              reason: reason,
+            );
+            expect(
+              tester.getCenter(mark).dy,
+              moreOrLessEquals(row, epsilon: 1),
+            );
+          }
+          expect(tester.takeException(), isNull, reason: reason);
+        }
+      }
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.linux,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets(
+    'a phone header gives the document name the room of the view toggles',
+    (tester) async {
+      // The web face, Roboto, as in the test above.
+      final roboto = FontLoader('Avenir Next')
+        ..addFont(
+          Future<ByteData>.value(
+            ByteData.sublistView(
+              File('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
+            ),
+          ),
+        );
+      await tester.runAsync(roboto.load);
+      await pumpEditor(
+        tester,
+        size: const Size(390, 844),
+        store: DocumentStore.inMemory(
+          documents: <ManyMathDocument>[
+            ManyMathDocument(
+              id: 'lecture',
+              name: 'Lecture 4: Continuity',
+              source: 'Text',
+              updatedAt: DateTime.utc(2026),
+            ),
+          ],
+        ),
+      );
+
+      final name = find.text('Lecture 4: Continuity');
+      expect(
+        tester
+            .renderObject<RenderParagraph>(
+              find.descendant(of: name, matching: find.byType(RichText)).first,
+            )
+            .didExceedMaxLines,
+        isFalse,
+      );
+      expect(find.bySemanticsLabel('Use dark theme'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Auto render: off')), findsNothing);
+
+      // The toggles are in the actions menu instead.
+      await tester.tap(find.bySemanticsLabel('More actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(RegExp('^Auto render: off')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('More actions'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('^Auto render: on')), findsOneWidget);
+      await tester.tap(find.text('Use dark theme'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DocumentView>(
+              find.byType(DocumentView, skipOffstage: false),
+            )
+            .previewTheme,
+        PreviewTheme.dark,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+    }),
+  );
 
   testWidgets('a formula problem selects its exact source range', (
     tester,

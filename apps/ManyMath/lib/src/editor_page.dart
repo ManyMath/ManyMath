@@ -957,6 +957,36 @@ class _EditorPageState extends State<EditorPage>
     return null;
   }
 
+  /// The short form of [_renderStatus] for a narrow header.
+  String? get _compactRenderStatus {
+    if (_engineLoading) return 'Loading';
+    if (_changesPending) return 'Pending';
+    if (_issues.isNotEmpty) {
+      return '${_issues.length} issue${_issues.length == 1 ? '' : 's'}';
+    }
+    return _renderStatus;
+  }
+
+  Widget _statusBadge(String text, String status) {
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Preview status: $status',
+      excludeSemantics: true,
+      child: MBadge(
+        variant: _issues.isEmpty
+            ? MBadgeVariant.secondary
+            : MBadgeVariant.destructive,
+        child: Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final platformDark =
@@ -987,6 +1017,8 @@ class _EditorPageState extends State<EditorPage>
       );
     }
     final renderStatus = _renderStatus;
+    final phoneHeader =
+        MediaQuery.sizeOf(context).width < phoneHeaderBreakpoint;
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
@@ -1035,22 +1067,19 @@ class _EditorPageState extends State<EditorPage>
             title: 'ManyMath',
             headingLevel: 1,
             compactBreakpoint: 780,
+            // Tighter actions on a phone leave the status room to read
+            // whole beside the name.
+            actionSpacing: MediaQuery.sizeOf(context).width < 780 ? 4 : 8,
             subtitle: _document.name,
             leading: const ExcludeSemantics(child: ManyMathMark()),
             status: renderStatus == null
                 ? null
-                : Semantics(
-                    container: true,
-                    liveRegion: true,
-                    label: 'Preview status: $renderStatus',
-                    excludeSemantics: true,
-                    child: MBadge(
-                      variant: _issues.isEmpty
-                          ? MBadgeVariant.secondary
-                          : MBadgeVariant.destructive,
-                      child: Text(renderStatus),
-                    ),
-                  ),
+                : _statusBadge(renderStatus, renderStatus),
+            // On a phone the badge switches to a short form before it is
+            // cut; screen readers still hear the full status.
+            compactStatus: renderStatus == null
+                ? null
+                : _statusBadge(_compactRenderStatus!, renderStatus),
             actions: <Widget>[
               MIconButton(
                 icon: MIconData.folder,
@@ -1063,37 +1092,7 @@ class _EditorPageState extends State<EditorPage>
                 size: MButtonSize.sm,
                 onPressed: _showDocuments,
               ),
-              // Below 900 px the button is an icon alone, so name it on hover.
-              MTooltip(
-                message: 'Auto render',
-                enabled: MediaQuery.sizeOf(context).width < 900,
-                child: MButton(
-                  semanticLabel: _autoRender
-                      ? 'Auto render: on. Activate to turn off'
-                      : 'Auto render: off. Activate to turn on',
-                  variant: _autoRender
-                      ? MButtonVariant.secondary
-                      : MButtonVariant.outline,
-                  size: MButtonSize.sm,
-                  onPressed: _engineReady
-                      ? () => _setAutoRender(!_autoRender)
-                      : null,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      MIcon(
-                        _autoRender ? MIconData.check : MIconData.play,
-                        size: 15,
-                        excludeFromSemantics: true,
-                      ),
-                      if (MediaQuery.sizeOf(context).width >= 900) ...<Widget>[
-                        const SizedBox(width: 7),
-                        const Text('Auto render'),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+              // Document tools, then the text toggle, then the theme.
               _FileMenu(
                 onCreate: _createDocument,
                 onRename: () => _renameDocument(_document),
@@ -1105,13 +1104,53 @@ class _EditorPageState extends State<EditorPage>
                 onCopy: _copySource,
                 onShortcuts: _showShortcuts,
                 onAbout: _showAbout,
+                // On a phone the render and theme toggles move into this
+                // menu, so the document's name has room in the header.
+                viewToggles: phoneHeader
+                    ? _ViewToggles(
+                        autoRender: _autoRender,
+                        onToggleAutoRender: _engineReady
+                            ? () => _setAutoRender(!_autoRender)
+                            : null,
+                        themeLabel: themeLabel,
+                        onCycleTheme: widget.onCycleTheme,
+                      )
+                    : null,
               ),
-              _AppThemeButton(
-                icon: themeIcon,
-                color: themeIconColor,
-                label: themeLabel,
-                onPressed: widget.onCycleTheme,
-              ),
+              // Below 900 px the button is an icon alone, so name it on hover.
+              if (!phoneHeader)
+                MTooltip(
+                  message: 'Auto render',
+                  enabled: MediaQuery.sizeOf(context).width < 900,
+                  child: MButton(
+                    semanticLabel: _autoRender
+                        ? 'Auto render: on. Activate to turn off'
+                        : 'Auto render: off. Activate to turn on',
+                    variant: _autoRender
+                        ? MButtonVariant.secondary
+                        : MButtonVariant.outline,
+                    size: MButtonSize.sm,
+                    onPressed: _engineReady
+                        ? () => _setAutoRender(!_autoRender)
+                        : null,
+                    // A text button carries no icon; below 900 px the glyph
+                    // alone is the control. The fill shows whether it is on.
+                    child: MediaQuery.sizeOf(context).width >= 900
+                        ? const Text('Auto render')
+                        : MIcon(
+                            _autoRender ? MIconData.check : MIconData.play,
+                            size: 15,
+                            excludeFromSemantics: true,
+                          ),
+                  ),
+                ),
+              if (!phoneHeader)
+                _AppThemeButton(
+                  icon: themeIcon,
+                  color: themeIconColor,
+                  label: themeLabel,
+                  onPressed: widget.onCycleTheme,
+                ),
             ],
           ),
           body: LayoutBuilder(
@@ -1534,6 +1573,27 @@ class _EditorPageState extends State<EditorPage>
   }
 }
 
+/// Below this width the header keeps only the documents and actions buttons
+/// and the actions menu takes the render and theme toggles.
+const double phoneHeaderBreakpoint = 640;
+
+/// The header toggles the actions menu carries on a phone.
+class _ViewToggles {
+  const _ViewToggles({
+    required this.autoRender,
+    required this.onToggleAutoRender,
+    required this.themeLabel,
+    required this.onCycleTheme,
+  });
+
+  final bool autoRender;
+
+  /// Null until the engine is ready to render.
+  final VoidCallback? onToggleAutoRender;
+  final String themeLabel;
+  final VoidCallback onCycleTheme;
+}
+
 class _FileMenu extends StatefulWidget {
   const _FileMenu({
     required this.onCreate,
@@ -1545,6 +1605,7 @@ class _FileMenu extends StatefulWidget {
     required this.onCopy,
     required this.onShortcuts,
     required this.onAbout,
+    this.viewToggles,
   });
 
   final VoidCallback onCreate;
@@ -1556,6 +1617,7 @@ class _FileMenu extends StatefulWidget {
   final VoidCallback onCopy;
   final VoidCallback onShortcuts;
   final VoidCallback onAbout;
+  final _ViewToggles? viewToggles;
 
   @override
   State<_FileMenu> createState() => _FileMenuState();
@@ -1589,6 +1651,29 @@ class _FileMenuState extends State<_FileMenu> {
             // Printing goes through the browser, so desktop builds leave it out.
             if (kIsWeb) _item('Print / PDF…', widget.onPrint, close),
             _item('Copy source', widget.onCopy, close),
+            if (widget.viewToggles case final toggles?) ...<Widget>[
+              const MDivider(),
+              MListTile(
+                title: const Text('Auto render'),
+                trailing: toggles.autoRender
+                    ? const MIcon(
+                        MIconData.check,
+                        size: 15,
+                        excludeFromSemantics: true,
+                      )
+                    : null,
+                semanticLabel: toggles.autoRender
+                    ? 'Auto render: on. Activate to turn off'
+                    : 'Auto render: off. Activate to turn on',
+                onTap: toggles.onToggleAutoRender == null
+                    ? null
+                    : () {
+                        close();
+                        toggles.onToggleAutoRender!();
+                      },
+              ),
+              _item(toggles.themeLabel, toggles.onCycleTheme, close),
+            ],
             const MDivider(),
             _item('Keyboard shortcuts', widget.onShortcuts, close),
             _item('About ManyMath', widget.onAbout, close),

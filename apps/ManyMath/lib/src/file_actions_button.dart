@@ -1,9 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:manyui/manyui.dart';
 
-/// A document glyph with an ellipsis overlaid in the corner: the shared
-/// button for per-file action menus (the header file menu and each row of
-/// the Documents pane), so file operations never read as generic overflow.
+/// The button for per-document action menus (the header file menu and each
+/// row of the Documents pane): the overflow glyph alone.
 class FileActionsButton extends StatelessWidget {
   const FileActionsButton({
     required this.label,
@@ -24,25 +23,10 @@ class FileActionsButton extends StatelessWidget {
         size: MButtonSize.xs,
         onPressed: onPressed,
         style: const MButtonStyleDelta(minHeight: 32, padding: EdgeInsets.zero),
-        child: const Stack(
-          children: <Widget>[
-            Center(
-              child: MIcon(
-                MIconData.fileText,
-                size: 15,
-                excludeFromSemantics: true,
-              ),
-            ),
-            Positioned(
-              right: 2,
-              bottom: 3,
-              child: MIcon(
-                MIconData.moreHorizontal,
-                size: 8,
-                excludeFromSemantics: true,
-              ),
-            ),
-          ],
+        child: const MIcon(
+          MIconData.moreHorizontal,
+          size: 16,
+          excludeFromSemantics: true,
         ),
       ),
     );
