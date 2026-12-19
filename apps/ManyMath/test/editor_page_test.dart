@@ -336,8 +336,11 @@ void main() {
   testWidgets('unavailable local storage is clearly disclosed', (tester) async {
     await pumpEditor(tester, persistentStorage: false);
 
-    expect(find.text('Temporary session'), findsOneWidget);
-    expect(find.textContaining('Local storage is unavailable'), findsOneWidget);
+    expect(find.text('Not saved'), findsOneWidget);
+    expect(
+      find.textContaining('Documents are not being saved'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a save that failed while loading is reported', (tester) async {
@@ -413,7 +416,7 @@ void main() {
     );
     await pumpEditor(tester, store: store);
 
-    expect(find.text('Local data recovered'), findsOneWidget);
+    expect(find.text('Some saved data could not be read'), findsOneWidget);
     await tester.tap(find.text('Copy data'));
     await tester.pump();
     expect(copied, 'not json {');
@@ -424,7 +427,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(store.recoveryPayload, isNull);
-    expect(find.text('Local data recovered'), findsNothing);
+    expect(find.text('Some saved data could not be read'), findsNothing);
   });
 
   testWidgets('a narrow window says where to find recovered data', (
@@ -438,19 +441,22 @@ void main() {
 
     expect(
       find.text(
-        'A damaged record was skipped. Open Documents to keep or '
+        'Some saved data could not be read. Open Documents to keep or '
         'delete it.',
       ),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 6));
     expect(
-      find.textContaining('A damaged record was skipped.'),
+      find.textContaining('Some saved data could not be read.'),
       findsOneWidget,
     );
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.textContaining('A damaged record was skipped.'), findsNothing);
+    expect(
+      find.textContaining('Some saved data could not be read.'),
+      findsNothing,
+    );
   });
 
   testWidgets('Enter in the new document name field creates it', (
@@ -618,7 +624,7 @@ Content.
     );
     await tester.pump();
 
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
     expect(find.text('Original document'), findsOneWidget);
     expect(find.text('Updated document'), findsOneWidget);
 
@@ -635,7 +641,7 @@ Content.
     await tester.tap(find.text('Auto render'));
     await settleRender(tester);
 
-    expect(find.text('Changes pending'), findsNothing);
+    expect(find.text('Preview out of date'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Preview status')), findsNothing);
     expect(find.text('4 words'), findsOneWidget);
     expect(find.text('Second edit is longer'), findsNWidgets(2));
@@ -681,7 +687,7 @@ Content.
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
     expect(find.text('Original document'), findsOneWidget);
 
     await tester.enterText(
@@ -690,13 +696,13 @@ Content.
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
     expect(find.text('Original document'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 50));
     await settleRender(tester);
 
-    expect(find.text('Changes pending'), findsNothing);
+    expect(find.text('Preview out of date'), findsNothing);
     expect(find.text('Rendered automatically'), findsNWidgets(2));
     expect(formulaChecks, 1);
 
@@ -709,7 +715,7 @@ Content.
       'Never rendered draft',
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
   });
 
   testWidgets('an engine failure shows one plain screen with Try again', (
@@ -755,7 +761,10 @@ Content.
     );
 
     expect(find.text('ManyMath could not start'), findsOneWidget);
-    expect(find.textContaining('saved on this device'), findsNothing);
+    expect(
+      find.text('Your documents are still saved on this device.'),
+      findsNothing,
+    );
   });
 
   testWidgets('an engine that never answers gives up after its timeout', (
@@ -788,7 +797,7 @@ Content.
     );
     await tester.pump(const Duration(seconds: 29));
     expect(find.text('ManyMath could not start'), findsNothing);
-    expect(find.text('Loading engine'), findsOneWidget);
+    expect(find.text('Loading the preview'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
@@ -805,14 +814,14 @@ Content.
       'Keyboard render',
     );
     await tester.pump();
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await settleRender(tester);
 
-    expect(find.text('Changes pending'), findsNothing);
+    expect(find.text('Preview out of date'), findsNothing);
     expect(find.text('Keyboard render'), findsNWidgets(2));
   });
 
@@ -1041,6 +1050,8 @@ Content.
     await tester.pump();
 
     expect(store.byId('persisted')?.source, 'Most recent edit');
+    // Saving is the normal state and has no badge, even mid-save.
+    expect(find.text('Saving'), findsNothing);
     await store.flush();
     await tester.pump();
     expect(find.text('Saving'), findsNothing);
@@ -1457,7 +1468,7 @@ Content.
       expect(find.text('1 of 2'), findsOneWidget);
       // The replacement goes through the editor's own change handling.
       expect(store.documents.single.source, sourceController(tester).text);
-      expect(find.text('Changes pending'), findsOneWidget);
+      expect(find.text('Preview out of date'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Replace all'));
@@ -1587,7 +1598,7 @@ Content.
       await tester.runAsync(roboto.load);
 
       for (final width in <double>[390, 320]) {
-        for (final status in <String>['1 problem', 'Changes pending']) {
+        for (final status in <String>['1 problem', 'Preview out of date']) {
           await tester.pumpWidget(const SizedBox());
           await pumpEditor(
             tester,
@@ -1603,7 +1614,7 @@ Content.
               ),
             ],
           );
-          if (status == 'Changes pending') {
+          if (status == 'Preview out of date') {
             await tester.enterText(find.byType(EditableText), 'Edited');
             await tester.pump();
           }
@@ -1772,7 +1783,7 @@ Content.
     );
     await tester.pump();
 
-    expect(find.text('Changes pending'), findsOneWidget);
+    expect(find.text('Preview out of date'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
         'Jump to problem: Unknown command. Formula: broken',

@@ -13,7 +13,7 @@ class DocumentTemplate {
 
 const blankTemplate = DocumentTemplate(
   name: 'Blank',
-  description: 'An empty document skeleton.',
+  description: 'A title and an empty page.',
   source: r'''
 \documentclass{article}
 \usepackage{amsmath}
@@ -32,7 +32,7 @@ Start typing here.
 
 const problemSetTemplate = DocumentTemplate(
   name: 'Problem set',
-  description: 'Numbered problems with space for worked solutions.',
+  description: 'Numbered problems, then their solutions.',
   source: r'''
 \documentclass{article}
 \usepackage{amsmath}
@@ -71,7 +71,7 @@ const problemSetTemplate = DocumentTemplate(
 
 const lectureNotesTemplate = DocumentTemplate(
   name: 'Lecture notes',
-  description: 'Sectioned notes with definitions and examples.',
+  description: 'A definition, key facts and a worked example.',
   source: r'''
 \documentclass{article}
 \usepackage{amsmath}

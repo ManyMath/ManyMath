@@ -88,10 +88,9 @@ class DocumentBrowser extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.all(10),
                       child: MAlert(
-                        title: 'Local data recovered',
+                        title: 'Some saved data could not be read',
                         message:
-                            'A damaged record was skipped. Copy the original '
-                            'data to keep it, or dismiss it to delete it.',
+                            'Copy it to keep it, or dismiss it to delete it.',
                         variant: MAlertVariant.neutral,
                         actions: <Widget>[
                           MButton(
@@ -131,7 +130,6 @@ class DocumentBrowser extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: MEmptyState(
             title: 'No documents yet',
-            description: 'Create a document to start writing.',
             actions: <Widget>[
               MButton(onPressed: onCreate, child: const Text('New document')),
             ],

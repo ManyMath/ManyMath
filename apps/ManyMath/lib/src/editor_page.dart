@@ -198,7 +198,6 @@ class _EditorPageState extends State<EditorPage>
   /// Problems the last completed render found; edits clear [_issues] (their
   /// offsets go stale) but not this.
   int _renderedIssueCount = 0;
-  bool _saving = false;
   bool _printing = false;
   bool _engineFailed = false;
   String? _saveError;
@@ -226,7 +225,6 @@ class _EditorPageState extends State<EditorPage>
   final GlobalKey _previewPaneKey = GlobalKey();
   Timer? _autoRenderTimer;
   int _renderGeneration = 0;
-  var _saveRevision = 0;
 
   DocumentStore get store => widget.store;
 
@@ -283,11 +281,11 @@ class _EditorPageState extends State<EditorPage>
         }
         showMToast(
           context,
-          semanticLabel: 'Local data recovered',
+          semanticLabel: 'Some saved data could not be read',
           duration: const Duration(seconds: 10),
           builder: (_) => const Text(
-            'A damaged record was skipped. Open Documents to keep or delete '
-            'it.',
+            'Some saved data could not be read. Open Documents to keep or '
+            'delete it.',
           ),
         );
       });
@@ -297,9 +295,10 @@ class _EditorPageState extends State<EditorPage>
         if (!mounted) return;
         showMToast(
           context,
-          semanticLabel: 'Local storage is unavailable',
+          semanticLabel: 'Documents are not being saved',
           builder: (_) => const Text(
-            'Local storage is unavailable. This is a temporary session.',
+            'Documents are not being saved on this device. Export them as '
+            '.tex to keep a copy.',
           ),
         );
       });
@@ -323,10 +322,7 @@ class _EditorPageState extends State<EditorPage>
 
   void _handlePersistError(DocumentPersistenceException error, StackTrace _) {
     if (!mounted) return;
-    setState(() {
-      _saving = false;
-      _saveError = error.toString();
-    });
+    setState(() => _saveError = error.toString());
     if (_saveFailureAnnounced) return;
     _saveFailureAnnounced = true;
     showMToast(
@@ -378,26 +374,22 @@ class _EditorPageState extends State<EditorPage>
   void _sourceChanged(String source) {
     store.updateSource(_document.id, source);
     _document = store.byId(_document.id) ?? _document;
-    final revision = ++_saveRevision;
     setState(() {
       _changesPending = true;
       _issues = const <FormulaIssue>[];
-      _saving = true;
       _saveError = null;
     });
     if (_autoRender) _scheduleAutoRender();
-    unawaited(_confirmSaved(revision));
+    unawaited(_confirmSaved());
   }
 
-  Future<void> _confirmSaved(int revision) async {
+  Future<void> _confirmSaved() async {
     try {
       await store.flush();
     } on DocumentPersistenceException {
       return;
     }
     _saveFailureAnnounced = false;
-    if (!mounted || revision != _saveRevision) return;
-    setState(() => _saving = false);
   }
 
   void _scheduleAutoRender() {
@@ -480,12 +472,8 @@ class _EditorPageState extends State<EditorPage>
     _saveFailureAnnounced = false;
     store.updateSource(_document.id, _source.text);
     store.save();
-    final revision = ++_saveRevision;
-    setState(() {
-      _saving = true;
-      _saveError = null;
-    });
-    await _confirmSaved(revision);
+    setState(() => _saveError = null);
+    await _confirmSaved();
   }
 
   void _jumpTo(FormulaIssue issue) {
@@ -635,7 +623,6 @@ class _EditorPageState extends State<EditorPage>
       _issues = const <FormulaIssue>[];
       _renderedIssueCount = 0;
       _changesPending = false;
-      _saving = false;
       _saveError = null;
     });
     store.lastOpenedId = document.id;
@@ -841,15 +828,6 @@ class _EditorPageState extends State<EditorPage>
         fontBaseUrl: printFontBaseUrl(),
       );
       openPrintWindow(html);
-      if (!mounted) return;
-      showMToast(
-        context,
-        semanticLabel: 'Print window opened',
-        builder: (_) => const Text(
-          'Print window opened. Use the browser dialog to print or save '
-          'as PDF.',
-        ),
-      );
     } on Object catch (error) {
       if (!mounted) return;
       // A StateError here carries a sentence written for the reader (a
@@ -947,10 +925,11 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// The preview state worth a header badge, or null once the preview shows
-  /// the current source without problems.
+  /// the current source without problems. Startup gets no badge: the preview
+  /// shows its own loading state.
   String? get _renderStatus {
-    if (_engineLoading) return 'Loading engine';
-    if (_changesPending) return 'Changes pending';
+    if (_engineLoading) return null;
+    if (_changesPending) return 'Preview out of date';
     if (_issues.isNotEmpty) {
       return '${_issues.length} problem${_issues.length == 1 ? '' : 's'}';
     }
@@ -959,8 +938,8 @@ class _EditorPageState extends State<EditorPage>
 
   /// The short form of [_renderStatus] for a narrow header.
   String? get _compactRenderStatus {
-    if (_engineLoading) return 'Loading';
-    if (_changesPending) return 'Pending';
+    if (_engineLoading) return null;
+    if (_changesPending) return 'Outdated';
     if (_issues.isNotEmpty) {
       return '${_issues.length} issue${_issues.length == 1 ? '' : 's'}';
     }
@@ -1214,7 +1193,6 @@ class _EditorPageState extends State<EditorPage>
           ),
           footer: _StatusBar(
             wordCount: _wordCount,
-            saving: _saving,
             saveError: _saveError,
             persistentStorage: widget.persistentStorage,
           ),
@@ -2056,9 +2034,7 @@ class _PreviewContentState extends State<_PreviewContent> {
 
   Widget _buildContent(_PreviewContent preview) {
     if (preview.engineLoading) {
-      return const Center(
-        child: MLoadingState(message: 'Loading typesetting engine'),
-      );
+      return const Center(child: MLoadingState(message: 'Loading the preview'));
     }
     return RepaintBoundary(
       child: DocumentView(
@@ -2336,26 +2312,23 @@ class _AppThemeButton extends StatelessWidget {
 class _StatusBar extends StatelessWidget {
   const _StatusBar({
     required this.wordCount,
-    required this.saving,
     required this.saveError,
     required this.persistentStorage,
   });
 
   final int? wordCount;
-  final bool saving;
   final String? saveError;
   final bool persistentStorage;
 
   @override
   Widget build(BuildContext context) {
     final theme = MTheme.of(context);
-    // A saved document is the normal state and gets no label.
+    // Saving and saved are the normal states and get no label; only a
+    // document that is not being kept does.
     final saveLabel = !persistentStorage
-        ? 'Temporary session'
+        ? 'Not saved'
         : saveError != null
         ? 'Save failed'
-        : saving
-        ? 'Saving'
         : null;
     // The word count is the one figure a writer works to; it stays empty
     // until a render has produced it.
@@ -2375,12 +2348,7 @@ class _StatusBar extends StatelessWidget {
       child: Row(
         children: <Widget>[
           if (saveLabel != null) ...<Widget>[
-            MBadge(
-              variant: persistentStorage && saveError == null
-                  ? MBadgeVariant.secondary
-                  : MBadgeVariant.destructive,
-              child: Text(saveLabel),
-            ),
+            MBadge(variant: MBadgeVariant.destructive, child: Text(saveLabel)),
             const SizedBox(width: 10),
           ],
           Expanded(
