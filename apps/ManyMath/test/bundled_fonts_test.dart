@@ -1,16 +1,16 @@
-import 'dart:io';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manyui/manyui.dart';
 import 'package:manymath/src/document_view.dart';
 import 'package:manymath/src/theme.dart';
 
+import 'support/integration_fixtures.dart';
+
 /// The web build must not reach fonts.gstatic.com: Flutter's engine fetches
 /// Roboto from there unless the app declares that family, and fetches Noto
 /// glyph fallbacks for any character no bundled font covers.
 void main() {
-  final pubspec = File('pubspec.yaml').readAsStringSync();
+  final pubspec = appFile('pubspec.yaml').readAsStringSync();
 
   test('Roboto and the symbol fallbacks are bundled with their licences', () {
     for (final (family, asset) in <(String, String)>[
@@ -21,14 +21,14 @@ void main() {
     ]) {
       expect(pubspec, contains('- family: $family\n'));
       expect(pubspec, contains('- asset: $asset\n'));
-      expect(File(asset).existsSync(), isTrue, reason: asset);
+      expect(appFile(asset).existsSync(), isTrue, reason: asset);
     }
     for (final licence in <String>[
       'fonts/roboto/LICENSE.txt',
       'fonts/noto/OFL.txt',
     ]) {
       expect(pubspec, contains('- $licence\n'));
-      expect(File(licence).existsSync(), isTrue, reason: licence);
+      expect(appFile(licence).existsSync(), isTrue, reason: licence);
     }
   });
 
@@ -73,7 +73,7 @@ void main() {
   test(
     'the web bootstrap keeps CanvasKit and font fallbacks on the origin',
     () {
-      final bootstrap = File('web/flutter_bootstrap.js').readAsStringSync();
+      final bootstrap = appFile('web/flutter_bootstrap.js').readAsStringSync();
       expect(bootstrap, contains('canvasKitBaseUrl: "canvaskit/"'));
       expect(
         bootstrap,

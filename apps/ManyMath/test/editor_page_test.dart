@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/gestures.dart';
@@ -27,6 +25,7 @@ import 'package:manyui/manyui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'quota_preferences.dart';
+import 'support/integration_fixtures.dart';
 
 void main() {
   Future<void> settleRender(WidgetTester tester) async {
@@ -1625,7 +1624,7 @@ Content.
         ..addFont(
           Future<ByteData>.value(
             ByteData.sublistView(
-              File('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
+              appFile('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
             ),
           ),
         );
@@ -1698,7 +1697,7 @@ Content.
         ..addFont(
           Future<ByteData>.value(
             ByteData.sublistView(
-              File('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
+              appFile('fonts/roboto/Roboto-Regular.ttf').readAsBytesSync(),
             ),
           ),
         );
