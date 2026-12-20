@@ -957,10 +957,11 @@ class DocumentViewState extends State<DocumentView> {
           child: Text.rich(
             TextSpan(
               children: <InlineSpan>[
-                TextSpan(
-                  text: '${block.label}: ',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
+                if (block.label.isNotEmpty)
+                  TextSpan(
+                    text: '${block.label}: ',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ..._inlineSpans(context, block.spans, _bodySize * 0.9),
               ],
             ),

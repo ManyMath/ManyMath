@@ -1791,4 +1791,102 @@ In $\sqrtp[3]{8x^3} + \Par{2x - 1}$, simplify each term.
       <String>[r'\begin', r'\section', r'\subsection*', r'\section[Short]'],
     );
   });
+
+  group('constructs from the bundled audit reports', () {
+    String textOf(List<DocBlock> blocks) =>
+        inlinesOf(blocks).whereType<TextRun>().map((r) => r.text).join();
+
+    test('a \\DeclareUrlCommand command reads like \\url', () {
+      final source = r'''
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\begin{document}
+See \code{zkb_core/src}.
+\end{document}''';
+      final runs = inlinesOf(parseLatexDocument(source)).whereType<TextRun>();
+      final code = runs.firstWhere((r) => r.text.contains('zkb_core/src'));
+      expect(code.monospace, isTrue);
+      expect(
+        extractMacroPreamble(source),
+        contains(r'\providecommand{\code}[1]{\texttt{#1}}'),
+      );
+    });
+
+    test('\\newblock in a bibliography prints nothing', () {
+      final blocks = parseLatexDocument(r'''
+\begin{thebibliography}{9}
+\bibitem{a} A. Author. \newblock A title. \newblock 2026.
+\end{thebibliography}''');
+      expect(textOf(blocks), isNot(contains(r'\newblock')));
+      expect(textOf(blocks), contains('A title.'));
+    });
+
+    test('a \\label inside an equation stays out of the math', () {
+      final blocks = parseLatexDocument(r'''
+\begin{equation}
+  a = b \label{eq:ab}
+\end{equation}''');
+      final math = blocks.whereType<DisplayMathBlock>().single;
+      expect(math.latex, isNot(contains(r'\label')));
+      expect(math.latex, contains('a = b'));
+    });
+
+    test('a \\rowcolors group around a tabular is still a table', () {
+      final blocks = parseLatexDocument(r'''
+{\rowcolors{2}{SeaGreen!5}{SeaGreen!25}
+\begin{tabular}{l l}
+a & b \\
+\end{tabular}}''');
+      expect(blocks.whereType<TableBlock>(), hasLength(1));
+      expect(textOf(blocks), isNot(contains(r'\rowcolors')));
+    });
+
+    test('an & inside \\verb in a table cell does not split the cell', () {
+      final blocks = parseLatexDocument(r'''
+\begin{tabular}{l l}
+\verb+f(&x)+ & done \\
+\end{tabular}''');
+      final row = blocks.whereType<TableBlock>().single.rows.first;
+      expect(row, hasLength(2));
+      expect(
+        row.first.spans.whereType<TextRun>().map((r) => r.text).join(),
+        'f(&x)',
+      );
+    });
+
+    test('adjustwidth, titlepage and \\caption* show their content', () {
+      final blocks = parseLatexDocument(r'''
+\begin{titlepage}Report\end{titlepage}
+\begin{table}
+\begin{adjustwidth}{-1in}{-1in}
+Wide
+\end{adjustwidth}
+\caption*{Located in rctOps.cpp}
+\end{table}''');
+      expect(textOf(blocks), contains('Report'));
+      expect(textOf(blocks), contains('Wide'));
+      expect(textOf(blocks), isNot(contains('-1in')));
+      final caption = blocks
+          .expand((b) => b is CenterBlock ? b.children : [b])
+          .whereType<CaptionBlock>()
+          .single;
+      expect(caption.label, isEmpty);
+    });
+
+    test('a \\newtcbtheorem box takes its title and drops its label', () {
+      final blocks = parseLatexDocument(r'''
+\newtcbtheorem[number within=section]{df}{Definition}{}{df}
+\begin{document}
+\begin{df}{Pedersen Commitments}{PC}
+A commitment.
+\end{df}
+\end{document}''');
+      final box = blocks.whereType<TheoremBlock>().single;
+      expect(box.noun, 'Definition');
+      expect(
+        box.title!.whereType<TextRun>().map((r) => r.text).join(),
+        'Pedersen Commitments',
+      );
+      expect(textOf(box.body), isNot(contains('PC')));
+    });
+  });
 }

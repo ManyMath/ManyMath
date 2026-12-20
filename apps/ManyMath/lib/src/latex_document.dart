@@ -275,7 +275,8 @@ final class FramedBlock extends DocBlock {
 }
 
 /// A `\caption{...}` inside a float. [label] is the resolved "Figure 2" /
-/// "Table 1" prefix, already numbered by the parser's per-kind counter.
+/// "Table 1" prefix, already numbered by the parser's per-kind counter,
+/// or empty for an unnumbered `\caption*`.
 final class CaptionBlock extends DocBlock {
   const CaptionBlock(this.label, this.spans);
 
@@ -405,7 +406,8 @@ const _mathEnvironments = {
         'DPalign',
         'DPgather',
       }.contains(base)) {
-    final normalized = _normalizeDpMath(latex, map);
+    final unlabeled = _dropLabels(latex, map);
+    final normalized = _normalizeDpMath(unlabeled.latex, unlabeled.map);
     return (latex: normalized.latex, map: normalized.map!);
   }
   var bodyStart = begin.length;
@@ -457,8 +459,29 @@ const _mathEnvironments = {
       copy(bodyStart, bodyEnd);
       synthetic('\\end{align$star}', map[bodyEnd]);
   }
-  final normalized = _normalizeDpMath(out.toString(), outMap);
+  final unlabeled = _dropLabels(out.toString(), outMap);
+  final normalized = _normalizeDpMath(unlabeled.latex, unlabeled.map);
   return (latex: normalized.latex, map: normalized.map!);
+}
+
+/// Removes `\label{...}` from display math, with its source map: the label
+/// prints nothing, and RaTeX does not define it. References to it were
+/// already collected from the source.
+({String latex, List<int> map}) _dropLabels(String latex, List<int> map) {
+  if (!latex.contains(r'\label') || map.length != latex.length) {
+    return (latex: latex, map: map);
+  }
+  final out = StringBuffer();
+  final outMap = <int>[];
+  var copied = 0;
+  for (final m in RegExp(r'\\label\{[^{}]*\}').allMatches(latex)) {
+    out.write(latex.substring(copied, m.start));
+    outMap.addAll(map.sublist(copied, m.start));
+    copied = m.end;
+  }
+  out.write(latex.substring(copied));
+  outMap.addAll(map.sublist(copied));
+  return (latex: out.toString(), map: outMap);
 }
 
 /// Offsets of the second top-level `&` in each `\\`-separated row of
@@ -586,17 +609,26 @@ const _labelPrefixNouns = {
 /// `\newtheorem{env}[shared]{Noun}`), and the sectioning counter it resets
 /// within (`\newtheorem{env}{Noun}[section]`), if any.
 class TheoremEnvSpec {
-  const TheoremEnvSpec(this.noun, this.counter, this.within);
+  const TheoremEnvSpec(
+    this.noun,
+    this.counter,
+    this.within, {
+    this.tcolorbox = false,
+  });
 
   final String noun;
 
   /// Empty for `\newtheorem*`, whose environments are not numbered.
   final String counter;
   final String? within;
+
+  /// Declared with tcolorbox's `\newtcbtheorem`, whose environments take a
+  /// required `{title}{label}` pair after `\begin{name}`.
+  final bool tcolorbox;
 }
 
-/// `\newtheorem`/`\newframedtheorem` declarations anywhere in [text],
-/// mapped by environment name.
+/// `\newtheorem`/`\newframedtheorem`/`\newtcbtheorem` declarations anywhere
+/// in [text], mapped by environment name.
 Map<String, TheoremEnvSpec> _parseTheoremDecls(String text) {
   final specs = <String, TheoremEnvSpec>{};
   final decl = RegExp(
@@ -610,6 +642,23 @@ Map<String, TheoremEnvSpec> _parseTheoremDecls(String text) {
       m.group(4)!.trim(),
       unnumbered ? '' : m.group(3)?.trim() ?? env,
       m.group(5)?.trim(),
+    );
+  }
+  // \newtcbtheorem[options]{name}{Display}{style}{prefix}: numbered on its
+  // own counter, within a section when the options say so.
+  final tcb = RegExp(
+    r'\\newtcbtheorem\s*(?:\[([^\]]*)\])?\s*\{([^}]+)\}\s*\{([^}]+)\}',
+  );
+  for (final m in tcb.allMatches(text)) {
+    final env = m.group(2)!.trim();
+    final within = RegExp(
+      r'number within\s*=\s*(\w+)',
+    ).firstMatch(m.group(1) ?? '')?.group(1);
+    specs[env] = TheoremEnvSpec(
+      m.group(3)!.trim(),
+      env,
+      within,
+      tcolorbox: true,
     );
   }
   return specs;
@@ -922,6 +971,11 @@ List<DocBlock> parseLatexDocument(String source) {
     text = text.substring(bodyStart, bodyEnd);
     map = map.sublist(bodyStart, bodyEnd);
   }
+
+  // xcolor's `{\rowcolors{n}{odd}{even} \begin{tabular}...}` scopes the
+  // stripes with a group, which would otherwise turn the table into prose.
+  // Blanking the group's braces and the declaration keeps every offset.
+  text = _blankRowcolorGroups(text);
 
   // References are collected over the body only: a \begin{theorem} inside
   // a preamble \newcommand definition is a template, not an instance, and
@@ -1580,9 +1634,23 @@ class _BlockParser {
             'Large',
             'flushright',
             'flushleft',
+            'titlepage',
           }.contains(name)) {
             flushParagraph();
             blocks.addAll(parse(body, map.sublist(env.end, end)));
+            i = next;
+            continue;
+          }
+          // changepage's adjustwidth{left}{right} only moves the margins.
+          if (name == 'adjustwidth' || name == 'adjustwidth*') {
+            flushParagraph();
+            var at = env.end;
+            for (var a = 0; a < 2; a++) {
+              final arg = _balancedArg(text, _skipSpaces(text, at));
+              if (arg == null || arg.$2 > end) break;
+              at = arg.$2;
+            }
+            blocks.addAll(parse(text.substring(at, end), map.sublist(at, end)));
             i = next;
             continue;
           }
@@ -1627,7 +1695,9 @@ class _BlockParser {
                 theoremBody = theoremBody.substring(close + 1);
                 theoremBodyStart += close + 1;
               }
-            } else if (name == 'ParTheorem' && theoremBody.startsWith('{')) {
+            } else if ((name == 'ParTheorem' ||
+                    (theoremEnvs[name]?.tcolorbox ?? false)) &&
+                theoremBody.startsWith('{')) {
               final arg = _balancedArg(theoremBody, 0);
               if (arg != null) {
                 final titleText = arg.$1;
@@ -1640,6 +1710,18 @@ class _BlockParser {
                 }
                 theoremBody = theoremBody.substring(arg.$2);
                 theoremBodyStart += arg.$2;
+                // tcolorbox's second argument is the label's suffix.
+                if (theoremEnvs[name]?.tcolorbox ?? false) {
+                  final skip = _skipSpaces(theoremBody, 0);
+                  final label =
+                      skip < theoremBody.length && theoremBody[skip] == '{'
+                      ? _balancedArg(theoremBody, skip)
+                      : null;
+                  if (label != null) {
+                    theoremBody = theoremBody.substring(label.$2);
+                    theoremBodyStart += label.$2;
+                  }
+                }
               }
             }
             // The number the counter model assigned this instance (see
@@ -1670,7 +1752,10 @@ class _BlockParser {
 
       // \caption{...}: a numbered "Figure N:"/"Table N:" line, the kind
       // taken from the enclosing float (see _floatStack).
-      final caption = RegExp(r'\\caption(?![a-zA-Z])').matchAsPrefix(text, i);
+      // \caption*{...} (the caption package) is the same line unnumbered.
+      final caption = RegExp(
+        r'\\caption(\*?)(?![a-zA-Z])',
+      ).matchAsPrefix(text, i);
       if (caption != null) {
         var at = _skipSpaces(text, caption.end);
         if (at < text.length && text[at] == '[') {
@@ -1682,12 +1767,16 @@ class _BlockParser {
             : null;
         if (arg != null) {
           flushParagraph();
-          final kind = _floatStack.isNotEmpty ? _floatStack.last : 'Figure';
-          final count = (_captionCounts[kind] ?? 0) + 1;
-          _captionCounts[kind] = count;
+          var label = '';
+          if (caption.group(1)!.isEmpty) {
+            final kind = _floatStack.isNotEmpty ? _floatStack.last : 'Figure';
+            final count = (_captionCounts[kind] ?? 0) + 1;
+            _captionCounts[kind] = count;
+            label = '$kind $count';
+          }
           blocks.add(
             CaptionBlock(
-              '$kind $count',
+              label,
               _inline(arg.$1, map.sublist(at + 1, at + 1 + arg.$1.length)),
             ),
           );
@@ -1965,6 +2054,15 @@ class _BlockParser {
     var i = at;
     void endCell(int end) => cellRanges.last.add((cellStart, end));
     while (i < body.length) {
+      // \verb|...| is verbatim: an & or \\ inside it splits nothing.
+      final verb = RegExp(r'\\verb\*?([^a-zA-Z\s])').matchAsPrefix(body, i);
+      if (verb != null) {
+        final close = body.indexOf(verb.group(1)!, verb.end);
+        if (close >= 0 && !body.substring(verb.end, close).contains('\n')) {
+          i = close + 1;
+          continue;
+        }
+      }
       if (body[i] == r'\') {
         if (body.startsWith(r'\begin{', i)) {
           envDepth++;
@@ -2705,6 +2803,7 @@ List<DocInline> parseInline(
           'singlespacing': 0,
           'doublespacing': 0,
           'phantomsection': 0,
+          'newblock': 0,
           'tb': 0,
           'Strut': 0,
           'DStrut': 0,
@@ -2713,6 +2812,8 @@ List<DocInline> parseInline(
           'thispagestyle': 1,
           'pagenumbering': 1,
           'linespread': 1,
+          'usefont': 4,
+          'rowcolors': 3,
           'captionsetup': 1,
           'markright': 1,
           'stepcounter': 1,
@@ -3452,11 +3553,55 @@ String extractMacroPreamble(String source) {
       '\\providecommand{$name}{$operator{${body.$1}}}',
     ));
   }
+  // \DeclareUrlCommand has no RaTeX counterpart either; inside math its
+  // commands only appear in \text{...}, where \texttt is the same look.
+  for (final match in _declareUrlCommand.allMatches(text)) {
+    final span = _readMacroNameSpan(text, _skipSpaces(text, match.end));
+    if (span == null) continue;
+    statements.add((
+      match.start,
+      '\\providecommand{\\${span.$1}}[1]{\\texttt{#1}}',
+    ));
+  }
   statements.sort((a, b) => a.$1.compareTo(b.$1));
   return [for (final (_, statement) in statements) '$statement\n'].join();
 }
 
 final _declareMathOperator = RegExp(r'\\DeclareMathOperator(\*?)');
+
+/// Replaces `{\rowcolors[..]{n}{odd}{even}` and the group's closing brace
+/// with spaces, so the table the group holds parses as a table. The text
+/// keeps its length, so source maps need no change.
+String _blankRowcolorGroups(String text) {
+  final opener = RegExp(r'\{\s*\\rowcolors(?![a-zA-Z])');
+  if (!opener.hasMatch(text)) return text;
+  final chars = text.split('');
+  for (final match in opener.allMatches(text)) {
+    final group = _balancedArg(text, match.start);
+    if (group == null) continue;
+    var j = _skipSpaces(text, match.end);
+    if (j < text.length && text[j] == '[') {
+      final close = _closeBracket(text, j);
+      if (close < 0) continue;
+      j = close + 1;
+    }
+    var ok = true;
+    for (var a = 0; a < 3; a++) {
+      final arg = _balancedArg(text, _skipSpaces(text, j));
+      if (arg == null) {
+        ok = false;
+        break;
+      }
+      j = arg.$2;
+    }
+    if (!ok || j > group.$2) continue;
+    for (var k = match.start; k < j; k++) {
+      if (chars[k] != '\n') chars[k] = ' ';
+    }
+    chars[group.$2 - 1] = ' ';
+  }
+  return chars.join();
+}
 
 /// Index just past a `\newcommand`-family declaration's body, given [from]
 /// just after the keyword (`\newcommand`, `\renewcommand`, ...); null when
@@ -3696,8 +3841,25 @@ Map<String, MacroDefinition> _parseMacroDefs(String text) {
         : _parseNewcommandDeclaration(text, match.end);
     if (def != null) defs[def.name] = def;
   }
+  // url's \DeclareUrlCommand\name{...} defines \name{arg} as \url{arg}
+  // in its own style: typeset it as \url, verbatim and monospace.
+  for (final name in _urlCommandNames(text)) {
+    defs[name] = MacroDefinition(name, 1, r'\url{#1}');
+  }
   return defs;
 }
+
+final _declareUrlCommand = RegExp(r'\\DeclareUrlCommand(?![a-zA-Z])');
+
+/// The names (without the backslash) that `\DeclareUrlCommand` defines.
+List<String> _urlCommandNames(String text) => [
+  for (final match in _declareUrlCommand.allMatches(text))
+    if (_readMacroNameSpan(text, _skipSpaces(text, match.end)) case (
+      final name,
+      _,
+    ))
+      name,
+];
 
 MacroDefinition? _parseNewcommandDeclaration(
   String text,

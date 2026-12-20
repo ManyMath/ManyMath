@@ -343,7 +343,8 @@ void _blockHtml(
       out.write('</div>');
     case CaptionBlock():
       out.write(
-        '<p class="caption"><strong>${_escape(block.label)}: </strong>'
+        '<p class="caption">'
+        '${block.label.isEmpty ? '' : '<strong>${_escape(block.label)}: </strong>'}'
         '${_inlineHtml(block.spans, formulaSvgs)}</p>',
       );
     case FootnoteBlock():

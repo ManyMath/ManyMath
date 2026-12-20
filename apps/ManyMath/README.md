@@ -14,10 +14,12 @@ This release does not include accounts, collaboration, or cloud storage.
 
 The document parser supports a subset of LaTeX around the RaTeX math engine:
 document metadata and `\maketitle`, sections, paragraphs and text styles,
-nested lists, theorem and proof environments, tables, figure captions,
+nested lists, theorem and proof environments (including tcolorbox's
+`\newtcbtheorem` boxes), tables, figure captions,
 footnotes, code listings, simple TikZ diagrams, cross-references, citations to
 a `thebibliography` list, comments, and display math. Preamble `\newcommand`
-definitions apply to the math. It does not load document classes or packages,
+definitions apply to the math, and `\DeclareUrlCommand` commands read like
+`\url`. It does not load document classes or packages,
 follow `\input` or `\include`, read BibTeX or biblatex files, or show
 `\includegraphics` images. Exported `.tex` files hold the source exactly as
 written, so a document with its preamble compiles with a TeX distribution.
