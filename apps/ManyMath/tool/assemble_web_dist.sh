@@ -16,18 +16,21 @@ trap cleanup EXIT
 required_site_assets=(
   index.html
   404.html
+  about/index.html
   assets/site.css
+  assets/company.css
   assets/brand/tokens/manymath-brand.css
   assets/brand/tokens/fonts.css
   assets/brand/tokens/fallbacks.css
-  assets/brand/fonts/latinmodern/lmroman10-regular.woff2
-  assets/brand/fonts/inter/inter-var.woff2
+  assets/brand/fonts/latinmodern/lmroman10-bold.woff2
+  assets/brand/fonts/manrope/manrope-var.woff2
   assets/brand/marks/manymath.svg
   assets/brand/og.png
-  assets/hero-theme-light.png
-  assets/hero-theme-dark.png
-  assets/hero-theme-terminal.png
-  assets/hero-theme-night.png
+  showcase.json
+  assets/shots/desktop-light.png
+  assets/shots/desktop-dark.png
+  assets/shots/phone-light.png
+  assets/shots/phone-dark.png
 )
 for relative_path in "${required_site_assets[@]}"; do
   test -s "$site_dir/$relative_path" || {
@@ -72,6 +75,8 @@ fi
 rm -rf "$staging_dir"
 mkdir -p "$staging_dir/edit"
 cp -R "$site_dir/." "$staging_dir/"
+# The showcase manifest is a build input for tool/showcase.py, not a page.
+rm "$staging_dir/showcase.json"
 cp -R "$flutter_dir/." "$staging_dir/edit/"
 
 rm -rf "$dist_dir"

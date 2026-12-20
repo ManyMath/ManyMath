@@ -1,0 +1,17 @@
+{
+  "repo": "https://github.com/ManyMath/ManyMath",
+  "libraries": [
+    {
+      "name": "ratex",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/ratex",
+      "summary": "Draw LaTeX math in a Flutter app, natively and on the web."
+    },
+    {
+      "name": "ratex_dart",
+      "kind": "dart",
+      "url": "https://pub.dev/packages/ratex_dart",
+      "summary": "Lay out LaTeX math from plain Dart, without Flutter."
+    }
+  ]
+}

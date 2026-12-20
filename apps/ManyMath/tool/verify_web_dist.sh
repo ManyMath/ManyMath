@@ -35,22 +35,24 @@ with socket.socket() as server:
 required_files=(
   index.html
   404.html
+  about/index.html
   assets/site.css
-  assets/brand/fonts/inter/OFL.txt
-  assets/brand/fonts/inter/PROVENANCE.json
+  assets/company.css
+  assets/brand/fonts/manrope/OFL.txt
+  assets/brand/fonts/manrope/PROVENANCE.json
   assets/brand/fonts/jetbrains-mono/OFL.txt
   assets/brand/fonts/jetbrains-mono/PROVENANCE.json
   assets/brand/tokens/manymath-brand.css
   assets/brand/tokens/fonts.css
   assets/brand/tokens/fallbacks.css
-  assets/brand/fonts/latinmodern/lmroman10-regular.woff2
-  assets/brand/fonts/inter/inter-var.woff2
+  assets/brand/fonts/latinmodern/lmroman10-bold.woff2
+  assets/brand/fonts/manrope/manrope-var.woff2
   assets/brand/marks/manymath.svg
   assets/brand/og.png
-  assets/hero-theme-light.png
-  assets/hero-theme-dark.png
-  assets/hero-theme-terminal.png
-  assets/hero-theme-night.png
+  assets/shots/desktop-light.png
+  assets/shots/desktop-dark.png
+  assets/shots/phone-light.png
+  assets/shots/phone-dark.png
   edit/index.html
   edit/flutter_bootstrap.js
   edit/main.dart.js
@@ -63,7 +65,17 @@ for relative_path in "${required_files[@]}"; do
   }
 done
 
-python3 "$script_dir/verify_font_notices.py" "$dist_dir/assets/brand/fonts"
+python3 "$script_dir/verify_font_notices.py" "$dist_dir/assets/brand/fonts" manrope jetbrains-mono
+
+# The showcase markup matches site/showcase.json and its shots, and every
+# shot the page names is in the distribution.
+python3 "$script_dir/showcase.py" "$app_dir/site" --check
+while read -r shot; do
+  test -s "$dist_dir$shot" || {
+    echo "index.html names $shot, which is not in the distribution" >&2
+    exit 1
+  }
+done < <(grep -o '/assets/shots/[a-z0-9-]*\.png' "$dist_dir/index.html" | sort -u)
 
 grep -Fq '<meta name="robots" content="noindex">' "$dist_dir/404.html" || {
   echo "distribution 404 page must be excluded from indexing" >&2
@@ -115,11 +127,13 @@ fi
 
 curl --fail --silent --show-error "http://127.0.0.1:$port/edit/" \
   --output "$download_dir/editor.html"
+curl --fail --silent --show-error "http://127.0.0.1:$port/about/" \
+  --output "$download_dir/about.html"
 curl --fail --silent --show-error "http://127.0.0.1:$port/assets/site.css" \
   --output "$download_dir/styles.css"
 curl --fail --silent --show-error "http://127.0.0.1:$port/assets/brand/marks/manymath.svg" \
   --output "$download_dir/manymath-mark.svg"
-curl --fail --silent --show-error "http://127.0.0.1:$port/assets/hero-theme-light.png" \
+curl --fail --silent --show-error "http://127.0.0.1:$port/assets/shots/desktop-light.png" \
   --output "$download_dir/editor-preview.png"
 curl --fail --silent --show-error "http://127.0.0.1:$port/edit/main.dart.js" \
   --output "$download_dir/main.dart.js"
@@ -129,6 +143,10 @@ curl --fail --silent --show-error \
   --output "$download_dir/ratex_ffi.wasm"
 
 grep -Fq '<base href="/edit/">' "$download_dir/editor.html"
+grep -Fq '<link rel="canonical" href="https://manymath.com/about/">' "$download_dir/about.html" || {
+  echo "/about/ did not serve the company page" >&2
+  exit 1
+}
 if grep -Eiq '<!doctype html|<html' "$download_dir/styles.css"; then
   echo "/assets/site.css returned HTML" >&2
   exit 1
@@ -139,7 +157,7 @@ if ! grep -Fq '<svg' "$download_dir/manymath-mark.svg"; then
 fi
 preview_magic="$(od -An -tx1 -N8 "$download_dir/editor-preview.png" | tr -d '[:space:]')"
 if [[ "$preview_magic" != "89504e470d0a1a0a" ]]; then
-  echo "served assets/hero-theme-light.png is not a valid PNG image" >&2
+  echo "served assets/shots/desktop-light.png is not a valid PNG image" >&2
   exit 1
 fi
 # The bundle legitimately embeds HTML template strings (the print
@@ -176,4 +194,4 @@ for missing_path in edit/missing.js edit/missing.wasm; do
   fi
 done
 
-echo "Verified ManyMath company site at / and editor at /edit/."
+echo "Verified ManyMath site at /, company page at /about/ and editor at /edit/."

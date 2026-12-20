@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About ManyMath LLC</title>
+  <meta name="description" content="ManyMath LLC audits cryptographic code, brings hardware to Dart and Flutter, and builds cross-platform apps on the Rust and Dart libraries behind them.">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090b0a">
+  <link rel="canonical" href="https://manymath.com/about/">
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/marks/manymath.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/raster/favicon-32.png">
+  <link rel="preload" href="/assets/brand/fonts/manrope/manrope-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/brand/tokens/manymath-brand.css">
+  <link rel="stylesheet" href="/assets/brand/tokens/fonts.css">
+  <link rel="stylesheet" href="/assets/brand/tokens/fallbacks.css">
+  <link rel="stylesheet" href="/assets/site.css">
+  <link rel="stylesheet" href="/assets/company.css?v=6149c5d9">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="ManyMath home"><img src="/assets/brand/marks/manymath.svg" alt="" width="30" height="30"><span>ManyMath</span></a>
+    <nav aria-label="Primary">
+      <!-- github -->
+      <a class="github" href="https://github.com/ManyMath"><svg class="github-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>ManyMath on GitHub</span></a>
+      <!-- /github -->
+      <a class="cta" href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero text-only wrap" aria-labelledby="hero-title">
+      <h1 id="hero-title">Cryptography, hardware, and apps.</h1>
+      <p class="summary">ManyMath LLC reviews and audits cryptographic code and <a href="#papers">publishes what it finds</a>. We also bring <a href="#hardware">hardware</a> to <a href="#lang-dart">Dart</a> and Flutter with <a href="#lang-rust">Rust</a>, from Bluetooth to cameras and audio, and build cross-platform apps and protocol clients on the same libraries.</p>
+      <div class="hero-actions">
+        <a class="button button-primary" href="#contact">Start a project</a>
+        <a class="button button-quiet" href="#work">Selected work</a>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="what-title">
+      <div class="wrap">
+        <h2 id="what-title">What <a href="#who">I</a> do</h2>
+        <ul class="points">
+          <li>Security reviews and audits of cryptographic code, with <a href="#papers">published papers and reports</a></li>
+          <li>Access to <a href="#hardware">hardware</a> from Dart and Flutter: Bluetooth, AirDrop, cameras, microphones, sound, and GPUs</li>
+          <li>Apps for desktop, mobile, the browser, and the terminal, such as <a href="https://manymath.com/edit/">ManyMath</a> and <a href="https://manykee.com/">ManyKee</a></li>
+          <li>Protocol clients and servers, such as <a href="https://manymatrix.com/">Matrix</a>, <a href="https://manytype.com/">Anytype</a>, and <a href="https://manytier.com/">ZeroTier</a></li>
+          <li>Rust and Dart <a href="#libraries">libraries</a> with bindings for other languages</li>
+          <li>Build pipelines and test harnesses</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band band-stage" id="hardware" aria-labelledby="hardware-title">
+      <div class="wrap">
+        <h2 id="hardware-title">Hardware</h2>
+        <p class="lede">Dart and Flutter packages for the device itself: radios, cameras, microphones, speakers, GPUs, and secure elements, most of them on a native Rust core.</p>
+        <ul class="oss-list">
+          <li>
+            <h3><a href="https://pub.dev/packages/airdrop">airdrop</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Scan for Bluetooth LE devices, read Apple Continuity messages, and transfer files over AirDrop.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/airdrop">airdrop</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/bluetooth">bluetooth</a></h3>
+            <p class="oss-kind">Dart packages, Rust crates</p>
+            <p class="oss-summary">Bluetooth Low Energy for Dart and Flutter on a Rust core built on btleplug, with a command-line tool for testing against real hardware.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/bluetooth_dart">bluetooth_dart</a>, <a href="https://pub.dev/packages/bluetooth_flutter">bluetooth_flutter</a>. crates.io: <a href="https://crates.io/crates/bluetooth_core">bluetooth_core</a>, <a href="https://crates.io/crates/bluetooth_cli">bluetooth_cli</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/camera">camera</a></h3>
+            <p class="oss-kind">Dart packages, Rust crate</p>
+            <p class="oss-summary">Camera capture for Dart and Flutter from a native Rust core, also usable from command-line tools.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/camera_dart">camera_dart</a>, <a href="https://pub.dev/packages/camera_flutter">camera_flutter</a>. crates.io: <a href="https://crates.io/crates/camera_cli">camera_cli</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/microphone">microphone</a></h3>
+            <p class="oss-kind">Dart packages, Rust crate</p>
+            <p class="oss-summary">Microphone recording for Dart and Flutter from a native Rust core.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/microphone_dart">microphone_dart</a>, <a href="https://pub.dev/packages/microphone_flutter">microphone_flutter</a>. crates.io: <a href="https://crates.io/crates/microphone">microphone</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/sound">sound</a></h3>
+            <p class="oss-kind">Dart packages, Rust crate</p>
+            <p class="oss-summary">Audio playback for Dart and Flutter from a native Rust core.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/sound_dart">sound_dart</a>, <a href="https://pub.dev/packages/sound_flutter">sound_flutter</a>. crates.io: <a href="https://crates.io/crates/sound_cli">sound_cli</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/soundboard">soundboard</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">Mix played sounds into a microphone capture stream, built on the sound, microphone, and mixer packages.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/soundboard">soundboard</a>, <a href="https://pub.dev/packages/soundboard_flutter">soundboard_flutter</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/mixer">mixer</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Real-time PCM clip mixing in pure Dart with resampling and per-voice controls.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/mixer_dart">mixer_dart</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/glow_dart">glow</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">GPU shaders rendered into a Flutter texture through OpenGL, OpenGL ES, or WebGL2. Runs ShaderToy shaders.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/glow">glow</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/tract">tract</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">Neural network inference on the device: load and run ONNX and NNEF models through the Rust tract engine.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/tract">tract</a>, <a href="https://pub.dev/packages/tract_flutter">tract_flutter</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/seeker">seeker</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">The Solana Seeker phone's Seed Vault secure element from Dart and Flutter.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/seeker">seeker</a>, <a href="https://pub.dev/packages/seeker_dart">seeker_dart</a></span></p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band" id="libraries" aria-labelledby="libraries-title">
+      <div class="wrap">
+        <h2 id="libraries-title">Libraries</h2>
+        <p class="lede">The libraries behind our apps and others for security, cryptocurrency, and reproducible builds. All are open source.</p>
+        <p class="oss-repo"><a href="https://github.com/ManyMath">github.com/ManyMath</a></p>
+        <ul class="oss-list">
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyKee">ManyKee libraries</a></h3>
+            <p class="oss-kind">Dart packages, Rust crates</p>
+            <p class="oss-summary">Read, edit, and merge KeePass vaults natively and in the browser. Used by <a href="https://manykee.com/">ManyKee</a>.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/keepass">keepass</a>, <a href="https://pub.dev/packages/keepass_flutter">keepass_flutter</a>, <a href="https://pub.dev/packages/keepass_web">keepass_web</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyType">ManyType libraries</a></h3>
+            <p class="oss-kind">Dart packages, Rust server</p>
+            <p class="oss-summary">Anytype accounts, encrypted objects, and any-sync over QUIC, plus a sync server. Used by <a href="https://manytype.com/">ManyType</a>.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/anytype">anytype</a>, <a href="https://pub.dev/packages/anytype_flutter">anytype_flutter</a>, <a href="https://pub.dev/packages/manytype_core">manytype_core</a>, <a href="https://pub.dev/packages/manytype_protocol">manytype_protocol</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyTier">ManyTier libraries</a></h3>
+            <p class="oss-kind">Dart packages, Rust crates</p>
+            <p class="oss-summary">ZeroTier 1.x networking: a client for the local service and an embedded node. Used by <a href="https://manytier.com/">ManyTier</a>.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/zerotier">zerotier</a>, <a href="https://pub.dev/packages/zerotier_flutter">zerotier_flutter</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ManyMatrix">ManyMatrix libraries</a></h3>
+            <p class="oss-kind">Rust crates, Flutter plugin</p>
+            <p class="oss-summary">A Matrix client core in Rust that runs natively and in the browser. Used by <a href="https://manymatrix.com/">ManyMatrix</a>.</p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/ratex">ratex</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">KaTeX-compatible mathematics rendering for Dart and Flutter natively and in WebAssembly. Used by the <a href="https://manymath.com/edit/">ManyMath editor</a>.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/ratex">ratex</a>, <a href="https://pub.dev/packages/ratex_dart">ratex_dart</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/are">are</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">At-rest encryption, protected secrets in memory, streaming authenticated encryption, and session vaults, on a Rust core.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/at_rest_encryption">at_rest_encryption</a>, <a href="https://pub.dev/packages/are">are</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/pgp">pgp</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">OpenPGP for Dart backed by Sequoia.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/pgp">pgp</a>, <a href="https://pub.dev/packages/pgp_dart">pgp_dart</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/darti">arti</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Tor for Dart through Arti, the Rust Tor implementation, including in command-line apps.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/arti">arti</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/coin">coin</a></h3>
+            <p class="oss-kind">Dart package</p>
+            <p class="oss-summary">Keys, signing, and transactions for Monero, Bitcoin, and EVM chains: BIP-32/39/44, PSBT, BIP-47, and MuSig2.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/coin">coin</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/monero-rust">monero-rust</a></h3>
+            <p class="oss-kind">Rust crate</p>
+            <p class="oss-summary">A Monero wallet library that runs natively and in WebAssembly.<span class="oss-pkgs">crates.io: <a href="https://crates.io/crates/monero-rust">monero-rust</a></span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/ManyMath/nix">nix</a> and <a href="https://github.com/ManyMath/guix">guix</a></h3>
+            <p class="oss-kind">Dart packages</p>
+            <p class="oss-summary">Reproducible Dart and Flutter builds with <a href="https://github.com/ManyMath/nix">Nix</a> or <a href="https://github.com/ManyMath/guix">GNU Guix</a>.<span class="oss-pkgs">pub.dev: <a href="https://pub.dev/packages/nix">nix</a>, <a href="https://pub.dev/packages/guix">guix</a></span></p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band band-stage" id="work" aria-labelledby="work-title">
+      <div class="wrap">
+        <h2 id="work-title">Selected work</h2>
+        <ul class="work-list">
+          <li>
+            <div>
+              <h3>Wallet software</h3>
+              <p>Cryptocurrency wallets for desktop and mobile.</p>
+            </div>
+            <ul>
+              <li>Transaction, key derivation, and sync code in Dart, Rust, and C++, such as <a href="https://github.com/ManyMath/monero-rust">monero-rust</a> and <a href="https://github.com/ManyMath/coin">coin</a></li>
+              <li>Native libraries ported to Flutter, including on Windows</li>
+              <li>Recovery, fees, and custom node support</li>
+            </ul>
+          </li>
+          <li>
+            <div>
+              <h3>Cryptography audits</h3>
+              <p>Reviews of cryptographic code against its specification.</p>
+            </div>
+            <ul>
+              <li>Seed formats, key derivation, threshold signatures, and constant-time code</li>
+              <li><a href="#papers">Audit reports and papers</a>, code maps, and test plans</li>
+            </ul>
+          </li>
+          <li>
+            <div>
+              <h3>Messaging and networking</h3>
+              <p>Chat clients and peer-to-peer networks.</p>
+            </div>
+            <ul>
+              <li>Matrix client and server components, command-line tools, and test harnesses</li>
+              <li>In-process test networks that need no outside servers</li>
+              <li>Networking code that runs natively and in the browser</li>
+            </ul>
+          </li>
+          <li>
+            <div>
+              <h3>Developer tools</h3>
+              <p>Editors, browser extensions, and command-line tools.</p>
+            </div>
+            <ul>
+              <li>Browser extensions, terminal apps, and Flutter and web apps</li>
+              <li>Native cores connected to apps through FFI and code generation</li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band" id="papers" aria-labelledby="papers-title">
+      <div class="wrap">
+        <h2 id="papers-title">Papers and audits</h2>
+        <p class="lede">Cryptography papers and audit reports with Joshua Babb as an author, most written with the research team at Cypher Stack. Each one opens in the <a href="https://manymath.com/edit/">ManyMath editor</a>, which comes with their LaTeX sources.</p>
+        <ul class="oss-list">
+          <li>
+            <h3><a href="https://github.com/sneurlax/zkship">Zero-Knowledge Battleship Without Smart Contracts</a></h3>
+            <p class="oss-kind">Paper, BBCON 2026</p>
+            <p class="oss-summary">Battleship between two players with no blockchain referee: Pedersen commitments, aggregated range proofs, and one Σ-protocol prove every board and shot. With a Rust implementation.<span class="oss-pkgs">Joshua Babb, Brandon Goodell, Freeman Slaughter.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://eprint.iacr.org/2026/589">FROSTLASS</a></h3>
+            <p class="oss-kind">Paper, IACR ePrint 2026/589</p>
+            <p class="oss-summary">Threshold signing with linkability and anonymity, built on FROST and made for Monero, with security proofs and a review of its Rust implementation.<span class="oss-pkgs">Joshua Babb, Brandon Goodell, Rigo Salazar, Freeman Slaughter, Luke Szramowski. Source: <a href="https://github.com/cypherstack/frostlass">cypherstack/frostlass</a>.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/cypherstack/fcmp-impl-audit">FCMP++ Function Analysis</a></h3>
+            <p class="oss-kind">Review, 2026</p>
+            <p class="oss-summary">A mathematical and code review of the functions added to Monero for FCMP++, including constant-time code and faster amount commitments.<span class="oss-pkgs">Joshua Babb, Brandon Goodell, Rigo Salazar, Freeman Slaughter, Luke Szramowski.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/cypherstack/carrot_core-audit">CARROT carrot_core Implementation Audit</a></h3>
+            <p class="oss-kind">Audit, February 2026</p>
+            <p class="oss-summary">A code audit of the C++ implementation of CARROT, the new address scheme for Monero.<span class="oss-pkgs">Joshua Babb.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/sneurlax/salvium-t-clsag-review">T-CLSAG Implementation Security Audit</a></h3>
+            <p class="oss-kind">Audit, 2025</p>
+            <p class="oss-summary">A code audit of Salvium's two-scalar CLSAG signatures, which its CARROT-based addresses depend on.<span class="oss-pkgs">Joshua Babb.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/cypherstack/rage-audit">A Cryptographic and Implementation Review of Rage</a></h3>
+            <p class="oss-kind">Review, July 2025</p>
+            <p class="oss-summary">A review of rage, the Rust implementation of the age file encryption tool: its cryptography, I/O, builds, and fuzzing.<span class="oss-pkgs">Luke Szramowski, Joshua Babb.</span></p>
+          </li>
+          <li>
+            <h3><a href="https://github.com/cypherstack/monero_wallet_audit">Audit of monero-serai</a></h3>
+            <p class="oss-kind">Audit, 2025</p>
+            <p class="oss-summary">A code audit of the Monero wallet crates in Serai, including their FROST threshold signing.<span class="oss-pkgs">Joshua Babb, Brandon Goodell, Rigo Salazar.</span></p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band band-stage" aria-labelledby="stack-title">
+      <div class="wrap">
+        <h2 id="stack-title">Technical stack</h2>
+        <div class="cols rows">
+          <div class="col"><h3>Languages</h3><p><a href="#lang-dart">Dart</a>; <a href="#lang-rust">Rust</a>; <a href="#lang-c">C and C++</a>; <a href="#lang-python">Python</a>; <a href="#lang-js">JavaScript and TypeScript</a>; <a href="#lang-native">Swift, Kotlin, and Java</a>; <a href="#lang-shell">shell and Nix</a>; and <a href="#papers">LaTeX</a>. <a class="arrow" href="#languages">See the numbers</a></p></div>
+          <div class="col"><h3>Platforms</h3><p>Flutter, with our <a href="https://github.com/ManyMath/ManyUI">ManyUI</a> toolkit, <a href="https://manymath.com/edit/">the web</a>, <a href="https://github.com/ManyMath/monero-extension">browser extensions</a>, <a href="https://github.com/ManyMath/monero-cli">the terminal</a>, and <a href="https://github.com/ManyMath/ratex">WebAssembly</a>.</p></div>
+          <div class="col"><h3>Hardware</h3><p><a href="https://github.com/ManyMath/bluetooth">Bluetooth LE</a>, <a href="https://pub.dev/packages/airdrop">AirDrop and Apple Continuity</a>, <a href="https://github.com/ManyMath/camera">cameras</a>, <a href="https://github.com/ManyMath/microphone">microphones</a>, <a href="https://github.com/ManyMath/sound">audio output</a>, <a href="https://github.com/ManyMath/mixer">mixing</a>, <a href="https://github.com/ManyMath/soundboard">soundboards</a>, <a href="https://github.com/ManyMath/glow_dart">GPU shaders</a>, <a href="https://github.com/ManyMath/tract">neural network inference</a>, and the <a href="https://github.com/ManyMath/seeker">Seeker's secure element</a>. <a class="arrow" href="#hardware">All hardware packages</a></p></div>
+          <div class="col"><h3>Protocols</h3><p><a href="https://manymatrix.com/">Matrix</a>, <a href="https://manytype.com/">any-sync</a>, <a href="https://manytier.com/">ZeroTier</a>, <a href="https://github.com/ManyMath/darti">Tor</a>, <a href="https://github.com/ManyMath/pgp">OpenPGP</a>, <a href="https://github.com/ManyMath/monero_rpc">JSON-RPC</a> with <a href="https://github.com/ManyMath/digest_auth">digest auth</a>, <a href="https://github.com/ManyMath/socks_socket">SOCKS5</a>, <a href="https://github.com/ManyMath/doh_transport">DNS over HTTPS</a>, <a href="https://github.com/ManyMath/dnssec_resolver">DNSSEC</a>, <a href="https://github.com/ManyMath/openalias">OpenAlias</a>, Electrum, REST, and WebSocket.</p></div>
+          <div class="col"><h3>Cryptography</h3><p><a href="https://github.com/ManyMath/coin">Key derivation and signing</a>, <a href="https://eprint.iacr.org/2026/589">threshold signatures</a>, <a href="https://github.com/ManyMath/multisig_coordinator">multisignature wallets</a>, <a href="https://github.com/ManyMath/polyseed_dart">seed encodings</a>, <a href="https://github.com/ManyMath/at-rest-encryption-rust">at-rest encryption</a>, <a href="https://github.com/ManyMath/keepass">KeePass vaults</a>, and <a href="https://github.com/sneurlax/zkship">zero-knowledge proofs</a>. <a class="arrow" href="#papers">Papers and audits</a></p></div>
+          <div class="col"><h3>Builds</h3><p>Cargo, CMake, the Android NDK, cross-compilation, release automation, and reproducible builds with <a href="https://github.com/ManyMath/nix">Nix</a>, <a href="https://github.com/ManyMath/guix">GNU Guix</a>, and <a href="https://github.com/ManyMath/stagex">StageX</a>.</p></div>
+          <div class="col"><h3>Testing</h3><p>Integration harnesses, simulated networks, and tests written from specifications and checked against upstream vectors, as in <a href="https://github.com/ManyMath/monero-rust">monero-rust</a>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="languages" aria-labelledby="languages-title">
+      <div class="wrap">
+        <h2 id="languages-title">Languages</h2>
+        <p class="lede">Most of my code is Dart and Rust. These are the lines I wrote that are still in the code today, about 871,000 of them across 109 repositories at ManyMath and Cypher Stack, counted in December 2026. Forks and copies count once, and vendored, generated, and compiled code is left out.</p>
+        <p class="oss-repo"><a href="https://github.com/ManyMath">github.com/ManyMath</a> and <a href="https://github.com/cypherstack">github.com/cypherstack</a></p>
+        <ul class="oss-list">
+          <li id="lang-dart">
+            <h3>Dart</h3>
+            <p class="oss-kind">56%, about 487,000 lines in 88 repositories<span class="lang-bar" style="--share: 55.9%"></span></p>
+            <p class="oss-summary">Our apps, the Flutter packages and the ManyUI toolkit, and Stack Wallet. Most of it is in <a href="https://github.com/cypherstack/stack_wallet">Stack Wallet</a>, <a href="https://github.com/ManyMath/monero-extension">monero-extension</a>, <a href="https://github.com/cypherstack/zcash">zcash</a>, <a href="https://github.com/ManyMath/ManyType">ManyType</a>, <a href="https://github.com/ManyMath/ManyUI">ManyUI</a>, <a href="https://github.com/ManyMath/coin">coin</a>, and <a href="https://github.com/ManyMath/ManyKee">ManyKee</a>.</p>
+          </li>
+          <li id="lang-rust">
+            <h3>Rust</h3>
+            <p class="oss-kind">34%, about 298,000 lines in 44 repositories<span class="lang-bar" style="--share: 34.2%"></span></p>
+            <p class="oss-summary">The native core under most of our Dart packages, compiled for every platform and for WebAssembly. Most of it is in <a href="https://github.com/ManyMath/monero-rust">monero-rust</a>, <a href="https://github.com/ManyMath/ManyTier">ManyTier</a>, <a href="https://github.com/ManyMath/ManyKee">ManyKee</a>, <a href="https://github.com/ManyMath/ManyType">ManyType</a>, <a href="https://github.com/cypherstack/zkship">zkship</a>, and <a href="https://github.com/cypherstack/zcash">zcash</a>.</p>
+          </li>
+          <li id="lang-python">
+            <h3>Python</h3>
+            <p class="oss-kind">2.9%, in 19 repositories<span class="lang-bar" style="--share: 2.9%"></span></p>
+            <p class="oss-summary">Build and test tooling: wallet2 compatibility and stagenet runs in <a href="https://github.com/ManyMath/monero-rust">monero-rust</a>, sync harnesses in <a href="https://github.com/ManyMath/ManyType">ManyType</a>, and packaging checks in <a href="https://github.com/ManyMath/ManyKee">ManyKee</a>, <a href="https://github.com/cypherstack/stack_wallet">Stack Wallet</a>, and <a href="https://github.com/ManyMath/ManyTier">ManyTier</a>.</p>
+          </li>
+          <li id="lang-shell">
+            <h3>Shell and Nix</h3>
+            <p class="oss-kind">2.8%, in 38 repositories<span class="lang-bar" style="--share: 2.8%"></span></p>
+            <p class="oss-summary">Build, release, and reproducibility scripts, most of them in <a href="https://github.com/ManyMath/ManyType">ManyType</a>, <a href="https://github.com/ManyMath/ManyTier">ManyTier</a>, <a href="https://github.com/ManyMath/nix">nix</a>, and <a href="https://github.com/cypherstack/flutter_libwownero">flutter_libwownero</a>.</p>
+          </li>
+          <li id="lang-c">
+            <h3>C and C++</h3>
+            <p class="oss-kind">1.6%, in 32 repositories<span class="lang-bar" style="--share: 1.6%"></span></p>
+            <p class="oss-summary">Native code and bindings, most of it in <a href="https://github.com/ManyMath/pgp">pgp</a>, <a href="https://github.com/cypherstack/sparkmobile">sparkmobile</a>, <a href="https://github.com/ManyMath/glow_dart">glow_dart</a>, <a href="https://github.com/ManyMath/coin">coin</a>, <a href="https://github.com/cypherstack/flutter_liblelantus">flutter_liblelantus</a>, and <a href="https://github.com/cypherstack/camera-linux">camera-linux</a>.</p>
+          </li>
+          <li id="lang-js">
+            <h3>JavaScript and TypeScript</h3>
+            <p class="oss-kind">1.3% today, and earlier work<span class="lang-bar" style="--share: 1.3%"></span></p>
+            <p class="oss-summary">Browser code in <a href="https://github.com/ManyMath/monero-extension">monero-extension</a>, <a href="https://github.com/ManyMath/ManyMatrix">ManyMatrix</a>, <a href="https://github.com/ManyMath/ManyKee">ManyKee</a>, and <a href="https://github.com/ManyMath/ratex">ratex</a>. Before that, <a href="https://github.com/sneurlax/coin-otc">coin-otc</a> in TypeScript, <a href="https://github.com/sneurlax/xmreuse">xmreuse</a> and <a href="https://github.com/sneurlax/bitmark-audit">bitmark-audit</a> in JavaScript, monerojs, and Ionic Native and Cordova plugins.</p>
+          </li>
+          <li id="lang-native">
+            <h3>Swift, Kotlin, and Java</h3>
+            <p class="oss-kind">0.8%, in 25 repositories<span class="lang-bar" style="--share: 0.8%"></span></p>
+            <p class="oss-summary">Platform code for iOS, macOS, and Android: the Seed Vault bridge in <a href="https://github.com/ManyMath/seeker">seeker</a>, Android Bluetooth in <a href="https://github.com/ManyMath/bluetooth">bluetooth</a>, and the platform plugins in <a href="https://github.com/ManyMath/ManyTier">ManyTier</a> and <a href="https://github.com/cypherstack/mobile_app_privacy">mobile_app_privacy</a>.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band band-stage" id="contact" aria-labelledby="contact-title">
+      <div class="wrap">
+        <h2 id="contact-title">Request a quote</h2>
+        <div class="cols">
+          <div class="col">
+            <h3>Ways to work together</h3>
+            <ul>
+              <li>Fixed-scope contracts: an agreed scope, schedule, and budget, with milestones for reviewing progress</li>
+              <li>Ongoing development and maintenance on retainer with engineering time reserved for your project</li>
+              <li>Technical advice: architecture reviews, security reviews, and help with protocol design</li>
+            </ul>
+          </div>
+          <div class="col">
+            <h3>How it starts</h3>
+            <ol>
+              <li>Email a brief description of your project</li>
+              <li>We’ll schedule a call to discuss the scope</li>
+              <li>We’ll send a proposal with a timeline and estimate</li>
+            </ol>
+          </div>
+          <div class="col">
+            <h3>What to include</h3>
+            <ul>
+              <li>Technical requirements and constraints</li>
+              <li>Timeline expectations and budget range</li>
+              <li>Existing code or protocol specifications, if applicable</li>
+            </ul>
+          </div>
+        </div>
+        <div class="contact">
+          <p>Email <a href="mailto:hello@manymath.com">hello@manymath.com</a> about protocol design, native integrations, audits, or product development.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="who" aria-labelledby="who-title">
+      <div class="wrap">
+        <h2 id="who-title">Who I am</h2>
+        <p class="lede">I'm Joshua Babb, and ManyMath LLC is my company. I am <a href="https://github.com/sneurlax">sneurlax</a> on GitHub. I have written software since I was a kid, and three threads run through my work: games, cryptocurrencies like Bitcoin and Monero, and getting native code onto every platform. Since 2022 I have also worked with <a href="https://cypherstack.com/">Cypher Stack</a> on <a href="https://github.com/cypherstack/stack_wallet">Stack Wallet</a> and on the audits and papers <a href="#papers">listed above</a>, and my fixes are merged upstream in Monero, Flutter, Trezor Suite and Blockbook, NLnet Labs' Unbound, Firo, Foundation Devices' Tor library, Peercoin's coinlib, and Cuprate.</p>
+        <ul class="work-list timeline">
+          <li>
+            <p class="when">2026</p>
+            <div>
+              <h3>Papers, Monero, Zcash, Grin, and apps</h3>
+              <p>Worked as a research assistant and implementation and integration programmer on <a href="https://eprint.iacr.org/2026/589">FROSTLASS on IACR ePrint</a>, the audits of Monero's next upgrades (<a href="https://github.com/cypherstack/carrot_core-audit">CARROT</a> and <a href="https://github.com/cypherstack/fcmp-impl-audit">FCMP++</a>), and the <a href="https://github.com/sneurlax/zkship">Zero-Knowledge Battleship</a> paper at BBCON 2026.</p>
+              <p><a href="https://github.com/ManyMath/monero-rust">monero-rust</a> moved from <a href="https://github.com/serai-dex/serai">monero-serai</a> onto its successor, <a href="https://github.com/monero-oxide/monero-oxide">monero-oxide</a>, between April and August, and gained full wallet2 interop for offline signing, tested against Feather and a live wallet2. Then it got harder to tell apart from wallet2: input selection, fees, decoys, change, rings, and even its node requests, down to the HTTP headers and epee encoding, now follow wallet2. That sent fixes upstream to monero-epee-bin-serde (<a href="https://github.com/monero-rs/monero-epee-bin-serde/pull/67">#67</a>, <a href="https://github.com/monero-rs/monero-epee-bin-serde/pull/68">#68</a>, <a href="https://github.com/monero-rs/monero-epee-bin-serde/pull/69">#69</a>, <a href="https://github.com/monero-rs/monero-epee-bin-serde/pull/70">#70</a>) and monero-oxide's monero-wallet-util (<a href="https://github.com/monero-oxide/monero-wallet-util/pull/12">#12</a>, <a href="https://github.com/monero-oxide/monero-wallet-util/pull/13">#13</a>, <a href="https://github.com/monero-oxide/monero-wallet-util/pull/14">#14</a>, <a href="https://github.com/monero-oxide/monero-wallet-util/pull/15">#15</a>).</p>
+              <p>Zcash and Grin as Dart plugins on Rust cores: <a href="https://pub.dev/packages/zcash">zcash</a>, <a href="https://pub.dev/packages/zcash_flutter">zcash_flutter</a>, <a href="https://pub.dev/packages/grin">grin</a>, and <a href="https://pub.dev/packages/grin_native">grin_native</a>.</p>
+              <p>Upstream: a peer-to-peer cleanup in <a href="https://github.com/Cuprate/cuprate/pull/746">Cuprate</a> (the Rust Monero node), Zcash's move to Zebra in <a href="https://github.com/trezor/blockbook/pull/1548">Trezor Blockbook</a>, Trezor Suite's Zcash branch ID fallback (<a href="https://github.com/trezor/trezor-suite/pull/28450">#28450</a>, merged as <a href="https://github.com/trezor/trezor-suite/pull/30707">#30707</a>), <a href="https://github.com/flutter/flutter/pull/192205">Flutter's</a> native assets docs, AirDrop advertisements and AWDL timing in <a href="https://github.com/t4t5/owly/pulls?q=author%3Asneurlax">owly</a>, wallet hardening in <a href="https://github.com/mwcproject/mwc-wallet/pull/86">MWC Wallet</a>, Android 16 KB pages in <a href="https://github.com/peercoin/coinlib/pull/48">coinlib</a>, and data directory and onion fixes in Foundation Devices' <a href="https://github.com/Foundation-Devices/tor/pulls?q=author%3Asneurlax">Tor library</a>.</p>
+              <p>The ManyMath <a href="https://manymath.com/edit/">editor</a> on the <a href="https://github.com/ManyMath/ratex">ratex</a> LaTeX engine, and the apps on Rust cores and the <a href="https://github.com/ManyMath/ManyUI">ManyUI</a> toolkit, each with a new site: <a href="https://manykee.com/">ManyKee</a> for KeePass saves KDBX 3 and 4 files checked against KeePassXC's and merges vaults; <a href="https://manymatrix.com/">ManyMatrix</a> for Matrix gained emoji verification, key backup, and threads, tested against Synapse, Dendrite, Continuwuity, and Tuwunel; <a href="https://manytype.com/">ManyType</a> for Anytype gained a block editor that works offline; and <a href="https://manytier.com/">ManyTier</a> for ZeroTier gained ZeroTier One's rules, tags, and capabilities, moons, and a native macOS tunnel.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2025</p>
+            <div>
+              <h3>Monero, audits, Zcash, and apps</h3>
+              <p><a href="https://github.com/ManyMath/monero-rust">monero-rust</a> gained accounts and subaddresses, batch scanning with reorg detection, fees, Cake Wallet's BIP39 seeds, Feather's Polyseed passphrases, monero-wallet-cli keys files, view-only wallets, offline signing in wallet2's formats, and a command-line wallet.</p>
+              <p>Assisted with researching and implementation/integration programming for <a href="https://github.com/cypherstack/frostlass">FROSTLASS</a>, with similar work on the review of <a href="https://github.com/cypherstack/rage-audit">rage</a> and the audits of <a href="https://github.com/sneurlax/salvium-t-clsag-review">Salvium's T-CLSAG</a> and <a href="https://github.com/cypherstack/monero_wallet_audit">monero-serai's wallet</a>.</p>
+              <p><a href="https://pub.dev/packages/zcash">zcash</a> followed Zebra from 2.0 to 3.0 and NU6.1 and picked up a lightwalletd client, ZIP-321 payment URIs, and mining RPCs.</p>
+              <p>ManyKee got a web vault and a Chrome extension with YubiKey unlock over WebHID, and ManyTier its own network controller, daemon, REST API, and command-line tool. ManyType started in October and was syncing notes with Anytype's official server and client by November.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2024</p>
+            <div>
+              <h3>Monero in Rust, Zcash, and the first apps</h3>
+              <p>The libxmr proof of concept became <a href="https://github.com/ManyMath/monero-rust">monero-rust</a> in September, published as <a href="https://pub.dev/packages/monero">monero</a> on pub.dev and <a href="https://crates.io/crates/monero-rust">monero-rust</a> on crates.io, and a working wallet that also ran in the <a href="https://github.com/ManyMath/monero-extension">browser</a> by December. Around it: <a href="https://github.com/cypherstack/cs_monero">cs_monero</a> and smaller packages like <a href="https://pub.dev/packages/monero_rpc">monero_rpc</a>, <a href="https://pub.dev/packages/digest_auth">digest_auth</a>, <a href="https://pub.dev/packages/socks_socket">socks_socket</a>, <a href="https://pub.dev/packages/bip48">bip48</a>, and <a href="https://pub.dev/packages/ascii_qr">ascii_qr</a>. <a href="https://github.com/cypherstack/zcash">zcash</a> started as a Dart client for Zcash's Zebra node.</p>
+              <p>Upstream: Windows and iOS build fixes in <a href="https://github.com/MrCyjaneK/monero_c/pulls?q=author%3Asneurlax">monero_c</a>, Windows support in Peercoin's <a href="https://github.com/peercoin/coinlib/pull/24">coinlib</a>, Tor in the <a href="https://github.com/Soneso/stellar_flutter_sdk/pull/92">Stellar Flutter SDK</a>, onion services in Foundation Devices' <a href="https://github.com/Foundation-Devices/tor/pull/52">Tor library</a>, and Firo's <a href="https://github.com/firoorg/firo-site/pull/345">Spark activation countdown</a>.</p>
+              <p>The first ManyMath apps, ManyKee, ManyMatrix, and ManyTier, started on Rust cores and the new ManyUI toolkit. And a Steamworks partner account for games.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2023</p>
+            <div>
+              <h3>Monero, Tor, and Firo in Flutter</h3>
+              <p><a href="https://github.com/cypherstack/libxmr">libxmr</a>, a proof of concept Cypher Stack commissioned: Monero in Flutter on <a href="https://github.com/serai-dex/serai">monero-serai</a>, Serai's Rust library. Also Flutter libraries for Firo's <a href="https://github.com/cypherstack/flutter_libsparkmobile">Spark</a> and Bitcoin Cash's <a href="https://github.com/cypherstack/fusiondart">CashFusion</a>.</p>
+              <p>And the start of my Tor work: Arti as a Flutter plugin in Foundation Devices' <a href="https://github.com/Foundation-Devices/tor">Tor library</a>, with macOS support, SSL over SOCKS5, and Cargokit builds (<a href="https://github.com/Foundation-Devices/tor/pull/7">#7</a>, <a href="https://github.com/Foundation-Devices/tor/pull/10">#10</a>, <a href="https://github.com/Foundation-Devices/tor/pull/11">#11</a>).</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2022</p>
+            <div>
+              <h3>Cypher Stack</h3>
+              <p>I joined Cypher Stack and started on Monero in Flutter, the first of about 2,000 commits to <a href="https://github.com/cypherstack/stack_wallet">Stack Wallet</a> and its <a href="https://github.com/cypherstack/flutter_libmonero">Monero library</a>. Outside it, a build fix merged into NLnet Labs' <a href="https://github.com/NLnetLabs/unbound/pull/808">Unbound</a>.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2016 to 2018</p>
+            <div>
+              <h3>Wearables and Monero</h3>
+              <p>Cordova plugins for <a href="https://github.com/BlyncSync/JinsMemeSDK-Plugin-Cordova">JINS MEME smart glasses</a> and the SWT X9 wristband, with four pull requests merged into <a href="https://github.com/ionic-team/ionic-native">Ionic Native</a> (<a href="https://github.com/ionic-team/ionic-native/pull/1286">#1286</a>, <a href="https://github.com/ionic-team/ionic-native/pull/2150">#2150</a>, <a href="https://github.com/ionic-team/ionic-native/pull/2183">#2183</a>, <a href="https://github.com/ionic-team/ionic-native/pull/2354">#2354</a>). It's since been renamed <a href="https://github.com/danielsogl/awesome-cordova-plugins">awesome-cordova-plugins</a>, but notice that the old links still forward.</p>
+              <p>My first Monero tools: <a href="https://github.com/sneurlax/xmreuse">xmreuse</a> (key images reused across Monero's forks), a <a href="https://github.com/sneurlax/monero-v7-mining-pool-report">report on Monero's v7 mining pools</a>, <a href="https://github.com/sneurlax/bitmark-audit">bitmark-audit</a>, and <a href="https://github.com/sneurlax/coin-otc">coin-otc</a>. In 2018 I raised the wallet's default ring size for Monero 0.12 in <a href="https://github.com/monero-project/monero/pull/3516">Monero</a> itself and filled out its libraries in other languages: 17 merged pull requests to Monero Integrations' <a href="https://github.com/monero-integrations/monerophp/pulls?q=is%3Amerged+author%3Asneurlax">PHP library</a>, RPC authentication in <a href="https://github.com/PsychicCat/monero-nodejs/pull/15">monero-nodejs</a>, and multisig in <a href="https://github.com/monerojs/monerojs/pulls?q=is%3Amerged+author%3Asneurlax">monerojs</a>.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2011 to 2017</p>
+            <div>
+              <h3>Torque and Unreal Engine</h3>
+              <p>Games in C++ on GarageGames' Torque engine as a teenager, then the Unreal Development Kit from its 2011 beta and Unreal Engine 4 from 2015. In 2017 I built a 3D adventure game whose camera moves between top-down, third-person, and first-person views, commissioned and worked with Panda Studios on VR locomotion for an unreleased shooter, and tried a few smaller game concepts.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2008 to 2015</p>
+            <div>
+              <h3>Video, 3D design, and building things</h3>
+              <p>I edited video in Final Cut Pro and After Effects from 2008, then Sony Vegas, and posted music videos in 2010. Then came 3D design in SketchUp from 2012 and SolidWorks from 2014, and getting deeper into hardware, with hand-assembled LED boards and sizeable DIY CNC kits.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2005 to 2007</p>
+            <div>
+              <h3>sneurlax, Oblivion, bots, and the PSP</h3>
+              <p>I made the name sneurlax on Xbox Live around 2005 and have used it ever since.</p>
+              <p>That year I moderated the Oblivion Source website and announced Dawn, a total conversion for Oblivion, and did my first 3D modeling for it in MilkShape 3D.</p>
+              <p>My first posted program was a Guild Wars bot in AutoIt. EverQuest II bots came next, including Dock, a plugin framework with its own auto-updater and combat-log parser, then Windows tools like copy protection and an Exposé-style window arranger.</p>
+              <p>I also wrote Lua homebrew for the PSP and ran PSP Source, a hosting site for other homebrew developers built on e107 in PHP. Freedom Wars, my Greasemonkey userscript for Tribal Wars, was installed about 30,000 times.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">2004</p>
+            <div>
+              <h3>Morrowind</h3>
+              <p>Modding Morrowind with the community on morrowindfiles.com. Its scripting language was the first one I learned.</p>
+            </div>
+          </li>
+          <li>
+            <p class="when">Before 2004</p>
+            <div>
+              <h3>3D Movie Maker and home videos</h3>
+              <p>Microsoft 3D Movie Maker was my first complicated software, and I directed movies in it before I wrote any code. Later I filmed home videos on a camcorder and edited them in Windows Movie Maker.</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="band band-stage" id="family" aria-labelledby="family-title">
+      <div class="wrap">
+        <h2 id="family-title">Explore our tools</h2>
+        <p class="lede">Each one works with a tool or protocol you may already use, and each is open source.</p>
+        <!-- family -->
+        <ul class="eco-list">
+          <li>
+            <img src="/assets/brand/marks/manymath.svg" alt="" width="28" height="28">
+            <h3><a href="https://manymath.com/edit/">ManyMath</a></h3>
+            <p>A LaTeX editor with a live preview.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manymatrix.svg" alt="" width="28" height="28">
+            <h3><a href="https://manymatrix.com/">ManyMatrix</a></h3>
+            <p>A multi-account Matrix client.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manykee.svg" alt="" width="28" height="28">
+            <h3><a href="https://manykee.com/">ManyKee</a></h3>
+            <p>A KeePass client for shared vaults.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manytype.svg" alt="" width="28" height="28">
+            <h3><a href="https://manytype.com/">ManyType</a></h3>
+            <p>An Anytype-compatible server and multi-account client.</p>
+          </li>
+          <li>
+            <img src="/assets/brand/marks/manytier.svg" alt="" width="28" height="28">
+            <h3><a href="https://manytier.com/">ManyTier</a></h3>
+            <p>A ZeroTier client and controller.</p>
+          </li>
+        </ul>
+        <!-- /family -->
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>&copy; 2022-2026 ManyMath, LLC</span>
+      <img src="/assets/brand/marks/family-lockup.svg" alt="ManyMath product family">
+    </div>
+  </footer>
+</body>
+</html>

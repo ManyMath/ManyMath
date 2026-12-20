@@ -1,0 +1,41 @@
+{
+  "product": "ManyMath",
+  "hero": {
+    "desktop": {
+      "shot": "desktop",
+      "fade": [
+        "terminal",
+        "night"
+      ],
+      "alt": "ManyMath desktop app with four documents in the sidebar, the LaTeX source of lecture notes on continuity with the outline of its sections open, and the typeset page beside it"
+    },
+    "phone": {
+      "shot": "phone",
+      "alt": "ManyMath in a phone browser showing the typeset lecture notes on continuity, with a definition and a theorem"
+    }
+  },
+  "platforms": [
+    {
+      "platform": "web",
+      "shot": "web",
+      "url": "manymath.com/edit/",
+      "title": "In the browser",
+      "caption": "Find and replace marks every match in the source.",
+      "alt": "ManyMath in the browser with find and replace open, five matches of \\lambda marked in the source of linear algebra notes, and the typeset page with matrices and a table"
+    },
+    {
+      "platform": "desktop",
+      "shot": "desktop-2",
+      "title": "On the desktop",
+      "caption": "Import and export .tex files.",
+      "alt": "ManyMath desktop app with the file menu open beside a problem set, listing new document, import, export and copy source"
+    },
+    {
+      "platform": "phone",
+      "shot": "phone-2",
+      "title": "On a phone",
+      "caption": "Documents stay in the phone's browser.",
+      "alt": "ManyMath in a phone browser with the document list open, showing four documents and when each was edited"
+    }
+  ]
+}

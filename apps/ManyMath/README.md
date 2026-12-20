@@ -48,6 +48,37 @@ The production host must serve `.wasm` files as `application/wasm` and must not
 rewrite missing JavaScript or WASM files to either HTML entry point. The smoke
 script verifies those conditions using a local static server.
 
+## Site screenshots
+
+The site shows the editor on the desktop, in the browser and on a phone,
+from screenshots in `site/assets/shots/`. One script captures them and
+rewrites the showcase markup in `site/index.html`:
+
+```sh
+./apps/ManyMath/tool/capture_showcase.sh                 # every platform
+./apps/ManyMath/tool/capture_showcase.sh --only desktop  # one platform
+./apps/ManyMath/tool/capture_showcase.sh --only web --only phone --no-build
+```
+
+- `desktop` builds the Linux app and runs it under `xvfb-run` at 1152x720
+  with `GDK_SCALE=2` (display `SHOWCASE_DISPLAY`, default 76): the lecture
+  notes with the outline open, in all four themes for the hero, and a
+  problem set with the file menu open.
+- `web` and `phone` build the web distribution and open it in Google Chrome
+  with Playwright (found through `NODE_PATH`) on `SHOWCASE_PORT` (default
+  8764): find and replace at 1152x720, and the typeset preview and the
+  document list at 390x844 on a touch screen. Every shot is captured at
+  twice the pixel density.
+
+Each shot starts from fresh storage holding the invented documents in
+`tool/showcase_seed.dart`, and the capture makes no request off the machine.
+`site/showcase.json` holds the alt text and captions; after editing it, run
+`python3 apps/ManyMath/tool/showcase.py apps/ManyMath/site`. It also writes
+the header's GitHub link and the open source band from `site/opensource.json`,
+and the family list from its own table. The verify script fails when the
+markup is out of date. `tool/showcase.py` is copied
+from the brand repository; change it there and copy it again.
+
 ## Develop the Flutter editor
 
 The workspace uses published RaTeX packages and a ManyUI Git revision from the

@@ -1,0 +1,50 @@
+/* Company page additions to the shared site.css: a text-only hero, lists in
+   the bands' content column, and the selected-work list. */
+
+.hero.text-only { padding-bottom: clamp(72px, 9vw, 128px); }
+.hero.text-only h1 { grid-row: span 2; }
+.hero.text-only .summary { max-width: 32rem; }
+
+.col :is(ul, ol), .work-list ul { color: var(--fg-muted); font-size: 16px; padding-left: 1.15em; }
+.col li + li, .work-list ul li + li { margin-top: 6px; }
+
+/* What we do: one line each, divided by rules */
+.band ul.points { list-style: none; padding: 0; border-bottom: 1px solid var(--border); }
+.band ul.points li { margin: 0; padding: 16px 0; border-top: 1px solid var(--border); color: var(--fg); font-size: 18px; font-weight: 550; }
+
+/* Two columns of the plan and what to include */
+.cols.two .col { grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); }
+.cols.two .col :is(ol, ul) { grid-column: 2; grid-row: 1; }
+
+.work-list { list-style: none; border-bottom: 1px solid var(--border); }
+.band .work-list { padding-left: 0; }
+.work-list > li {
+  display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); column-gap: 32px;
+  padding: 24px 0; border-top: 1px solid var(--border);
+}
+.band .work-list > li + li { margin-top: 0; }
+.work-list h3 { font-size: 17px; font-weight: 700; color: var(--fg); letter-spacing: -0.01em; }
+.work-list h3 + p { margin-top: 6px; }
+.work-list p { color: var(--fg-muted); font-size: 16px; }
+.work-list ul { list-style: disc; color: var(--fg); }
+
+
+/* Hardware and libraries: the open source rows, with their packages on a
+   line under the summary */
+.oss-list .oss-pkgs { display: block; margin-top: 8px; color: var(--fg-muted); font-size: 14.5px; }
+
+/* Who we are: the timeline, a year column beside each entry */
+.timeline .when { font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.timeline h3 ~ p { margin-top: 6px; }
+.timeline h3 ~ p + p { margin-top: 10px; }
+
+/* Languages: each language's share of our code as a bar under the figure */
+.lang-bar {
+  display: block; width: 100%; max-width: 11rem; height: 6px; margin-top: 10px; border-radius: 3px;
+  background: linear-gradient(to right, var(--brand) var(--share), var(--border) var(--share));
+}
+
+@media (max-width: 600px) {
+  .cols.two .col, .work-list > li { grid-template-columns: 1fr; row-gap: 10px; }
+  .cols.two .col :is(ol, ul) { grid-column: 1; grid-row: auto; }
+}
