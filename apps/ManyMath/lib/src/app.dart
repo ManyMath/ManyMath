@@ -28,7 +28,7 @@ class ManyMathApp extends StatefulWidget {
   final AppThemeMode? initialThemeMode;
   final bool persistentStorage;
   final Future<ImportedTexDocument?> Function() openTex;
-  final Future<String?> Function(String name, String source) saveTex;
+  final SaveTex saveTex;
 
   @override
   State<ManyMathApp> createState() => _ManyMathAppState();

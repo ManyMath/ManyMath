@@ -8,6 +8,8 @@ Future<String?> saveTexFile(
   String fileName,
   String contents,
   XTypeGroup _,
+  // A download never replaces a file: the browser picks a new name.
+  Future<bool> Function(String path) _,
 ) async {
   final blob = web.Blob(
     <JSString>[contents.toJS].toJS,

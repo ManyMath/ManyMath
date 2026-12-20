@@ -46,7 +46,7 @@ void main() {
     bool persistentStorage = true,
     AppThemeMode themeMode = AppThemeMode.light,
     Future<ImportedTexDocument?> Function()? openTex,
-    Future<String?> Function(String, String)? saveTex,
+    SaveTex? saveTex,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -73,7 +73,7 @@ void main() {
         initialThemeMode: themeMode,
         persistentStorage: persistentStorage,
         openTex: openTex ?? () async => null,
-        saveTex: saveTex ?? (_, _) async => null,
+        saveTex: saveTex ?? (_, _, _) async => null,
       ),
     );
     await tester.pump();
@@ -792,7 +792,7 @@ Content.
         initialThemeMode: AppThemeMode.light,
         persistentStorage: true,
         openTex: () async => null,
-        saveTex: (_, _) async => null,
+        saveTex: (_, _, _) async => null,
       ),
     );
     await tester.pump(const Duration(seconds: 29));
@@ -923,6 +923,40 @@ Content.
     },
   );
 
+  testWidgets('an export over an existing file asks before replacing it', (
+    tester,
+  ) async {
+    final answers = <bool>[];
+    await pumpEditor(
+      tester,
+      saveTex: (name, source, confirmReplace) async {
+        answers.add(await confirmReplace('/home/someone/notes.tex'));
+        return null;
+      },
+    );
+
+    Future<void> export() async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MAppHeader),
+          matching: find.byType(FileActionsButton),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Export .tex'));
+      await tester.pumpAndSettle();
+    }
+
+    await export();
+    expect(find.text('Replace "notes.tex"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await export();
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(answers, <bool>[false, true]);
+  });
+
   testWidgets('a failed import or export says so without the error text', (
     tester,
   ) async {
@@ -931,7 +965,7 @@ Content.
       openTex: () async => throw const FileSystemLikeError(
         'PathAccessException: /home/someone/private/notes.tex (errno 13)',
       ),
-      saveTex: (_, _) async => throw StateError('NotAllowedError: denied'),
+      saveTex: (_, _, _) async => throw StateError('NotAllowedError: denied'),
     );
 
     Future<void> choose(String item) async {

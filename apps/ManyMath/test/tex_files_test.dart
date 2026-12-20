@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:manymath/src/tex_files.dart';
+import 'package:manymath/src/tex_files_io.dart';
 
 void main() {
   test('derives a title from Windows, POSIX, and uppercase tex names', () {
@@ -41,5 +43,45 @@ void main() {
     );
     expect(imported.name, 'paper');
     expect(imported.contents, source);
+  });
+
+  group('writing an export over an existing file', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('manymath-tex'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test(
+      'asks first when the save dialog did not, and keeps the file on no',
+      () async {
+        final path = '${dir.path}/notes.tex';
+        File(path).writeAsStringSync('mine');
+        final asked = <String>[];
+
+        final kept = await writeTexFile(path, 'new', (p) async {
+          asked.add(p);
+          return false;
+        }, dialogAsked: false);
+        expect(kept, isNull);
+        expect(File(path).readAsStringSync(), 'mine');
+
+        final replaced = await writeTexFile(
+          path,
+          'new',
+          (_) async => true,
+          dialogAsked: false,
+        );
+        expect(replaced, path);
+        expect(File(path).readAsStringSync(), 'new');
+        expect(asked, <String>[path]);
+      },
+    );
+
+    test('does not ask for a new file or after the dialog asked', () async {
+      Future<bool> never(String _) => throw StateError('asked');
+      final fresh = '${dir.path}/fresh.tex';
+      expect(await writeTexFile(fresh, 'a', never, dialogAsked: false), fresh);
+      expect(await writeTexFile(fresh, 'b', never, dialogAsked: true), fresh);
+      expect(File(fresh).readAsStringSync(), 'b');
+    });
   });
 }

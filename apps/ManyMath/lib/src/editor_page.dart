@@ -150,7 +150,7 @@ class EditorPage extends StatefulWidget {
 
   /// Saves a document's source as a `.tex` file and returns where it went,
   /// or null when the reader cancels.
-  final Future<String?> Function(String name, String source) saveTex;
+  final SaveTex saveTex;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -787,7 +787,11 @@ class _EditorPageState extends State<EditorPage>
   Future<void> _exportTex() async {
     await _saveNow();
     try {
-      final destination = await widget.saveTex(_document.name, _source.text);
+      final destination = await widget.saveTex(
+        _document.name,
+        _source.text,
+        _confirmReplace,
+      );
       if (destination == null || !mounted) return;
       showMToast(
         context,
@@ -805,6 +809,18 @@ class _EditorPageState extends State<EditorPage>
         ),
       );
     }
+  }
+
+  Future<bool> _confirmReplace(String path) async {
+    if (!mounted) return false;
+    final fileName = path.split(RegExp(r'[/\\]')).last;
+    return showMConfirmDialog(
+      context,
+      title: 'Replace "$fileName"?',
+      message: 'A file with this name is already in that folder.',
+      confirmLabel: 'Replace',
+      confirmVariant: MButtonVariant.destructive,
+    );
   }
 
   Future<void> _printDocument() async {

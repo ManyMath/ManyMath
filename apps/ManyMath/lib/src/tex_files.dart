@@ -14,6 +14,18 @@ const texTypeGroup = XTypeGroup(
 
 typedef ImportedTexDocument = ({String name, String contents});
 
+/// Asks the reader whether to replace the existing file at a path.
+typedef ConfirmReplace = Future<bool> Function(String path);
+
+/// Saves a document's source as a `.tex` file and returns where it went, or
+/// null when the reader cancels.
+typedef SaveTex =
+    Future<String?> Function(
+      String name,
+      String source,
+      ConfirmReplace confirmReplace,
+    );
+
 /// Converts a selected file name into a document title.
 String texDocumentName(String fileName) {
   final leafName = fileName.split(RegExp(r'[/\\]')).last.trim();
@@ -91,10 +103,15 @@ Future<ImportedTexDocument?> openTexFile() async {
 }
 
 /// Saves through a native save dialog or a browser download.
-Future<String?> saveTexFile(String documentName, String contents) {
+Future<String?> saveTexFile(
+  String documentName,
+  String contents,
+  ConfirmReplace confirmReplace,
+) {
   return platform.saveTexFile(
     texFileName(documentName),
     contents,
     texTypeGroup,
+    confirmReplace,
   );
 }
