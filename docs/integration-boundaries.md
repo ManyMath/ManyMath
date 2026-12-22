@@ -2,10 +2,8 @@
 
 This branch contains the standalone ManyMath editor and website. ManyUI owns the
 shared widgets; RaTeX owns the renderer and its Dart/Flutter packages. RaTeX uses
-published `ratex` and `ratex_dart` packages from pub.dev. ManyUI comes from the
-Gitea for now, pinned to a revision of
-`ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git`, so resolving it needs SSH
-access to git.manymath.com. The application remains `publish_to: none`; mirroring source is
+published `ratex` and `ratex_dart` packages from pub.dev. ManyUI uses a public
+GitHub revision. The application remains `publish_to: none`; mirroring source is
 separate from publishing packages or deploying the site.
 
 `pubspec.lock` records resolved versions and hosted archive checksums. Run

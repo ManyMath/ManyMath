@@ -6,8 +6,8 @@ This repository contains the ManyMath editor and website:
 - `apps/ManyMath/site` is the ManyMath.com company and product website.
 - `apps/ManyMath/tool` builds the site and editor into one static distribution.
 
-The editor uses ManyUI and RaTeX. RaTeX comes from pub.dev; ManyUI comes from
-the Gitea for now, over SSH. It needs no sibling checkouts. This branch contains the standalone
+The editor uses ManyUI and RaTeX. It builds without
+private repositories or sibling checkouts. This branch contains the standalone
 editor, parser, export tools and website. The optional review workspace is
 maintained separately on `feature/review-on-editor`; it is not included here.
 See [dependency and fixture ownership](docs/integration-boundaries.md).

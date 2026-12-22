@@ -83,9 +83,8 @@ from the brand repository; change it there and copy it again.
 
 ## Develop the Flutter editor
 
-The workspace uses published RaTeX packages and a ManyUI Git revision from the
-Gitea, fetched over SSH from git.manymath.com for now. No sibling checkout is
-required. Run
+The workspace uses published RaTeX packages and a public ManyUI Git revision.
+No private repository or sibling checkout is required. Run
 `flutter pub get --enforce-lockfile` and `python3 tool/integration.py` from the
 repository root before building. See
 [`docs/integration-boundaries.md`](../../docs/integration-boundaries.md).

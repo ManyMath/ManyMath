@@ -13,9 +13,11 @@
       "sha256": "2c4058672c0caf3242283b55058c10673527c5c6c9d19081592b2836ec0ebbe5"
     },
     "manyui": {
-      "repository": "ssh://git@ssh.manymath.com:2222/sneurlax/manyui.git",
+      "repository": "https://github.com/ManyMath/ManyUI.git",
       "revision": "e06d1d5258fb03cbded11cf652214791bf4aee2d",
-      "path": "manyui"
+      "path": "manyui",
+      "public_mirror": "https://github.com/ManyMath/ManyUI",
+      "public_pin_verified": true
     }
   },
   "fixtures": [
@@ -57,7 +59,7 @@
     "Existing bundled FROSTLASS/rage papers predate this separation and retain their owner disclosure qualification. No additional disclosure authorization is inferred."
   ],
   "mirror_order": [
-    "ratex/ratex_dart pub.dev packages are already available; ManyUI comes from the Gitea until the owner publishes it",
+    "ManyUI public revision and ratex/ratex_dart pub.dev packages are already available",
     "ManyMath: owner reviews and mirrors this editor-only branch; public CI and deployment remain separate owner actions"
   ]
 }
