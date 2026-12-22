@@ -1,7 +1,12 @@
+import 'papers/carrot_core_audit.dart';
+import 'papers/fcmpp_function_analysis.dart';
+import 'papers/fcmpp_implementation_audit.dart';
 import 'papers/frostlass_code_audit.dart';
 import 'papers/frostlass_thresholdization.dart';
 import 'papers/rage_audit.dart';
 import 'papers/rage_guide.dart';
+import 'papers/tclsag_implementation_review.dart';
+import 'papers/zk_battleship.dart';
 
 /// A real-world LaTeX paper bundled with ManyMath, used to seed a fresh
 /// document store so the editor and the RaTeX engine are exercised against
@@ -44,4 +49,29 @@ const papers = <PaperDocument>[
     source: rageAuditSource,
   ),
   PaperDocument(key: 'Rage Guide', name: 'Rage guide', source: rageGuideSource),
+  PaperDocument(
+    key: 'CARROT carrot_core Implementation Audit',
+    name: 'CARROT carrot_core audit',
+    source: carrotCoreAuditSource,
+  ),
+  PaperDocument(
+    key: 'T-CLSAG Implementation Security Audit',
+    name: 'Salvium T-CLSAG audit',
+    source: tclsagImplementationReviewSource,
+  ),
+  PaperDocument(
+    key: 'FCMP++ Function Analysis',
+    name: 'FCMP++ function analysis',
+    source: fcmppFunctionAnalysisSource,
+  ),
+  PaperDocument(
+    key: 'FCMP++ Crosswalk: Audit Locator Key',
+    name: 'FCMP++ crosswalk',
+    source: fcmppImplementationAuditSource,
+  ),
+  PaperDocument(
+    key: 'Zero-Knowledge Battleship Without Smart Contracts',
+    name: 'Zero-knowledge Battleship',
+    source: zkBattleshipSource,
+  ),
 ];

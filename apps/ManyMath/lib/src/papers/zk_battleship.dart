@@ -1,0 +1,894 @@
+/// Source of “Zero-Knowledge Battleship Without Smart Contracts”, from
+/// `docs/zk-battleship.tex` in https://github.com/sneurlax/zkship.
+const zkBattleshipSource = r'''
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{theorem}[lemma]{Theorem}
+\newtheorem{corollary}[lemma]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[lemma]{Definition}
+\newtheorem{construction}[lemma]{Construction}
+\theoremstyle{remark}
+\newtheorem{remark}[lemma]{Remark}
+
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\makeatletter
+\def\UrlBreaks{\do\/\do\_\do\:\do\.\do\-}
+\makeatother
+\Urlmuskip=0mu plus 1mu
+\setlength{\emergencystretch}{3em}
+
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\Com}{\operatorname{Com}}
+\newcommand{\Adv}{\operatorname{Adv}}
+\newcommand{\Exp}{\operatorname{Exp}}
+\newcommand{\Sim}{\operatorname{Sim}}
+\newcommand{\Ext}{\operatorname{Ext}}
+\newcommand{\Out}{\operatorname{Out}}
+\newcommand{\Leak}{\operatorname{Leak}}
+\newcommand{\cells}{\operatorname{cells}}
+\newcommand{\spr}{\operatorname{spr}}
+\newcommand{\sid}{\mathsf{sid}}
+\newcommand{\id}{\mathsf{id}}
+\newcommand{\pp}{\mathsf{pp}}
+\newcommand{\RO}{\mathcal{H}}
+\newcommand{\RP}{\mathsf{RP}}
+\newcommand{\Sq}{\Sigma_{\mathrm{sq}}}
+\newcommand{\bv}{\mathbf}
+\newcommand{\one}{\mathbf 1}
+\newcommand{\tr}{\mathcal{T}}
+\newcommand{\lbl}[1]{\text{\texttt{#1}}}
+
+\title{Zero-Knowledge Battleship Without Smart Contracts:\\Pedersen Commitments and Range Proofs Suffice}
+\author{}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Zero-knowledge Battleship is a standard demonstration of private on-chain gaming: a SNARK proves each board legal, and every shot is settled by another SNARK verified on-chain. The chain acts as a referee paid for with gas, block latency and a trusted setup, and it makes the game slow to play. We remove it. Our protocol is a direct two-party interaction built from Pedersen commitments, aggregated range proofs and one squaring $\Sigma$-protocol. Each fleet is committed as a binary string with one indicator vector per ship, every bit under its own commitment. Straightness, the one non-linear legality condition, reduces to two quadratic equations per ship, because consecutive integers uniquely minimize the spread $\ell\sum a^2-(\sum a)^2$ among $\ell$ distinct integers. Shots are answered by opening derived board commitments, and a short aggregated range proof after each hit certifies that no ship has been sunk undetected. We prove soundness under the discrete logarithm assumption in the random oracle model: an extractor recovers a legal fleet from any accepted setup, and every answer accepted afterwards is the one that fleet dictates. We prove statistical privacy: the opponent learns nothing beyond the outcome of each shot, which is hit or miss and, on a sink, the sunk ship and its cells. For the standard board the setup message is 19,488 bytes (559 group elements and 50 scalars), a miss costs one 32-byte scalar and a hit at most 576 bytes, and no transaction is ever sent. On one core of an Intel i7-14700K our Rust implementation proves legality in 77\,ms, verifies it in 15\,ms, and answers a hit in 1.5\,ms, which is checked in 0.4\,ms.
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+Battleship is the textbook imperfect-information game. Each player places a fleet of ships on a hidden $n\times n$ grid, the players alternate naming cells of the opposing grid, and the owner of the named cell reports whether it is occupied and whether the shot sank a ship. Without a referee a player can place an illegal fleet, change the placement during play, or misreport a cell. The remedy is standard in outline: commit to the fleet before play, prove in zero knowledge that the committed fleet is legal, and answer shots in a way that is checkable against the commitment.
+
+\subsection{Related work}\label{sec:related}
+Battleship has been built in zero knowledge several times: zkbattleship-circuit in ZoKrates and Circom~\cite{tommymsz006}, BattleZips in Circom with Groth16~\cite{battlezips} and later in Noir and Halo2~\cite{aztec}, and the Vara Network example~\cite{vara}. These designs share a structure. A player generates a SNARK that the board is legal and consistent with a public hash and submits it to a smart contract. Each shot is then answered with a second SNARK asserting hit or miss, which also goes on-chain, where the contract advances the game~\cite{battlezips}.
+
+The chain performs a real job in these designs: it is a referee that verifies proofs and orders moves. Consensus is more machinery than a two-player game needs, and the surplus is paid on every turn as a SNARK to generate and a confirming transaction before the next shot, plus, once, a verifier contract to audit and, for Groth16~\cite{groth16}, a circuit-specific trusted setup. Ghazi~\cite{ghazi} also removes the blockchain referee, using a general-purpose zkVM, with shot proofs of hundreds of kibibytes that take many seconds to prove (Section~\ref{sec:costs} gives measurements).
+
+\subsection{Contributions}\label{sec:contrib}
+We give a protocol in which the players communicate directly over any channel, every proof is transparent, and the only proof tools are Pedersen commitments~\cite{pedersen}, aggregated Bulletproofs range proofs~\cite{bulletproofs} and one small $\Sigma$-protocol in the style of Chaum and Pedersen~\cite{chaum-pedersen}, all made non-interactive with Fiat--Shamir~\cite{fiat-shamir}. The session layer adds Ed25519 signatures and a hash-based coin flip (Section~\ref{sec:session}).
+\begin{itemize}[leftmargin=2em]
+  \item An encoding of a fleet as one indicator vector per ship, committed bit by bit, from which the board commitments are derived homomorphically and never sent (Section~\ref{sec:encoding}). Committing per ship is what makes a sink provable.
+  \item A reduction of straightness to two quadratic equations per ship (Lemma~\ref{lem:spread}, Theorem~\ref{thm:legality}) and a setup proof of legality consisting of one aggregated range proof over 605 bits, ten squaring instances with one shared challenge, and 15 revealed scalars (Construction~\ref{con:setup}).
+  \item Shot answers that are openings of derived commitments, with a short aggregated range proof after each hit that detects a delayed sink announcement on the turn it occurs (Constructions~\ref{con:answer} and~\ref{con:check}, Lemma~\ref{lem:consistency}).
+  \item The no-touch rule as one more aggregated range proof (Construction~\ref{con:notouch}).
+  \item A soundness theorem under the discrete logarithm assumption in the random oracle model (Theorem~\ref{thm:soundness}) and a statistical privacy theorem with an explicit leakage function (Theorem~\ref{thm:privacy}).
+  \item A Rust implementation and measurements (Section~\ref{sec:costs}). Every construction carries a remark naming the module and function that implements it.
+\end{itemize}
+Section~\ref{sec:prelim} collects preliminaries, including the variant of aggregated range proofs that the implementation uses for an arbitrary number of values. Sections~\ref{sec:encoding}--\ref{sec:session} give the encoding, the setup proof, play, the no-touch variant and the session layer. Section~\ref{sec:security} proves security, Section~\ref{sec:costs} reports costs, and Section~\ref{sec:limitations} discusses limitations. The referee is removed from the trusted infrastructure, and no party takes its place.
+
+\section{Preliminaries}\label{sec:prelim}
+\subsection{Notation, group and generators}\label{sec:group}
+For an integer $k\ge1$ let $[k]=\{0,1,\ldots,k-1\}$. All indices start at $0$. Vectors are bold, $\langle\cdot,\cdot\rangle$ is the inner product, $\circ$ the entrywise product, $\one$ the all-ones vector and, for a scalar $y$, $\bv y^{k}=(1,y,\ldots,y^{k-1})$. For group elements $\bv g=(g_0,\ldots,g_{k-1})$ and exponents $\bv a\in\Z_p^k$ we write $\bv g^{\bv a}=\prod_t g_t^{a_t}$. Small nonnegative integers are identified with their residues modulo $p$, and $\lg$ is the base-2 logarithm.
+
+The group $\G$ is ristretto255~\cite{rfc9496}, the prime-order group obtained from Curve25519 by the Decaf and Ristretto construction~\cite{decaf}. Its order is
+\[
+  p=2^{252}+27742317777372353535851937790883648493\approx 2^{252},
+\]
+so $\G$ is a group of about 252 bits whose elements and scalars both have canonical 32-byte encodings. We write $\G$ multiplicatively. Decoding rejects every non-canonical or invalid element encoding and every scalar encoding of an integer $\ge p$; the identity element is a valid element.
+
+The Pedersen generators are $g$, the standard ristretto255 base point, and
+\[
+  h=\mathrm{HashToGroup}(\text{\code{zkbattleship/reference/v1/pedersen-H}}),
+\]
+where $\mathrm{HashToGroup}$ hashes its input with SHA-512 and maps the 64-byte digest to $\G$ with two Elligator evaluations, as in~\cite{rfc9496}. The vector generators are
+\[
+  g_t=\mathrm{HashToGroup}(D\,\|\,\text{\code{/G}}\,\|\,\mathrm{LE32}(t)),\qquad
+  h_t=\mathrm{HashToGroup}(D\,\|\,\text{\code{/H}}\,\|\,\mathrm{LE32}(t)),
+\]
+for $t<N_{\max}$, with $D=\text{\code{zkbattleship/paper/v1/bp-generators}}$, $N_{\max}=1024$ for the standard rules and $N_{\max}=4096$ for the no-touch rules; the standard vectors are a prefix of the no-touch vectors. Nobody knows a discrete logarithm relation among these generators, and no trusted setup is involved.
+
+\begin{definition}[Discrete logarithm relation]\label{def:dlrel}
+A nontrivial discrete logarithm relation among generators $f_0,\ldots,f_{k-1}\in\G$ is a vector $\bv e\in\Z_p^k\setminus\{\bv0\}$ with $\prod_t f_t^{e_t}=1$. For an algorithm $\mathcal B$ we write $\Adv^{\mathrm{dlrel}}_{\mathcal B}$ for the probability that $\mathcal B$ outputs such a relation among $g,h,g_0,\ldots,h_{N_{\max}-1}$ when all generators other than $g$ are uniform.
+\end{definition}
+Finding a nontrivial relation is as hard as computing discrete logarithms in $\G$~\cite{bulletproofs}. We model $\mathrm{HashToGroup}$ as a random oracle, so the hashed generators are uniform.
+
+\begin{remark}[Implementation]\label{rem:impl-params}
+zkb-core \code{params.rs}, \code{Parameters::production}; vector generators in \code{bp/mod.rs}, \code{BpGens::derive}.
+\end{remark}
+
+\subsection{Pedersen commitments}\label{sec:pedersen}
+The Pedersen commitment~\cite{pedersen} to $v\in\Z_p$ with randomness $r\in\Z_p$ is $\Com(v;r)=g^vh^r$. A pair $(v,r)$ with $C=g^vh^r$ is an opening of $C$. Since $h\ne1$ generates $\G$, $\Com(v;r)$ is uniform in $\G$ for uniform $r$ and every $v$, so the scheme is perfectly hiding. It is homomorphic: for commitments $C_t=\Com(v_t;r_t)$ and exponents $w_t\in\Z_p$,
+\begin{equation}
+  \prod_t C_t^{w_t}=\Com\Bigl(\sum_t w_tv_t;\ \sum_t w_tr_t\Bigr).
+  \label{eq:hom}
+\end{equation}
+Both parties can therefore compute a commitment to any public linear function of committed values, and the prover knows its opening.
+
+\begin{lemma}[Binding]\label{lem:binding}
+If $(v,r)$ and $(v',r')$ are openings of the same element and $v\ne v'$, then $(v-v',r-r')$ is a nontrivial discrete logarithm relation between $g$ and $h$.
+\end{lemma}
+\begin{proof}
+$g^vh^r=g^{v'}h^{r'}$ gives $g^{v-v'}h^{r-r'}=1$ with $v-v'\ne0$.
+\end{proof}
+
+Let $\xi=\log_hg$, so that $g=h^\xi$. The quantity $\xi$ exists because $\G$ has prime order; nobody needs to know it, and it appears only in proofs.
+
+\begin{lemma}[Change of variables]\label{lem:coupling}
+Fix $\bv v,\bv v'\in\Z_p^k$ and let $\phi(\bv r)=\bv r+\xi(\bv v-\bv v')$. Then $\phi$ is a bijection of $\Z_p^k$, $\Com(v'_t;\phi(\bv r)_t)=\Com(v_t;r_t)$ for every $t$, and for every $\bv w\in\Z_p^k$,
+\[
+  \langle\bv w,\phi(\bv r)\rangle=\langle\bv w,\bv r\rangle+\xi\bigl(\langle\bv w,\bv v\rangle-\langle\bv w,\bv v'\rangle\bigr).
+\]
+In particular $\langle\bv w,\phi(\bv r)\rangle=\langle\bv w,\bv r\rangle$ whenever $\langle\bv w,\bv v\rangle=\langle\bv w,\bv v'\rangle$.
+\end{lemma}
+\begin{proof}
+$\phi$ is a translation. Entrywise $g^{v'_t}h^{r_t+\xi(v_t-v'_t)}=g^{v'_t}h^{r_t}g^{v_t-v'_t}=g^{v_t}h^{r_t}$, and the last identity is linearity of the inner product.
+\end{proof}
+
+\subsection{Interactive arguments and Fiat--Shamir}\label{sec:fs}
+All protocols are public-coin: the verifier's messages are uniform challenges in $\Z_p$, and its decision is a deterministic predicate of the statement and the transcript. A protocol with $\mu$ challenges is $(k_0,\ldots,k_{\mu-1})$-special sound relative to the discrete logarithm relation if there is a polynomial-time algorithm that, given a $(k_0,\ldots,k_{\mu-1})$-tree of accepting transcripts, outputs a witness for the statement or a nontrivial discrete logarithm relation among the generators. Such a tree has $k_0$ transcripts that share the first prover message and have pairwise distinct first challenges, below each of them $k_1$ continuations with pairwise distinct second challenges, and so on; all transcripts in a subtree share the prover messages and challenges above it. The knowledge error of such a protocol is
+\[
+  \kappa=1-\prod_r\Bigl(1-\frac{k_r-1}{p}\Bigr)\le\sum_r\frac{k_r-1}{p}.
+\]
+A protocol is perfectly special honest-verifier zero knowledge (SHVZK) if there is a simulator that, given a true statement and any challenges, outputs prover messages distributed exactly as in an honest run with those challenges.
+
+\begin{definition}[Transcripts]\label{def:transcript}
+A transcript object $\tr$ supports $\tr\gets\mathsf{Init}(\textit{label})$, $\mathsf{Absorb}(\tr,\textit{label},\textit{bytes})$ and $\mathsf{Chal}(\tr,\textit{label})\in\Z_p$, which squeezes 64 bytes and reduces them modulo $p$. Group elements are absorbed as their 32-byte encodings, scalars as 32-byte little-endian encodings, and integers as little-endian bytes of the stated width. The implementation is a Merlin transcript~\cite{merlin}, a STROBE-128 duplex~\cite{strobe} over Keccak-$f[1600]$ that frames every label and length, so the sequence of operations is encoded injectively. We model $\mathsf{Chal}$ as a random oracle $\RO$ applied to the sequence of all operations on $\tr$ so far, including the values of all earlier challenges. This matches the construction, in which each challenge is squeezed from the duplex state that every later operation continues from.
+\end{definition}
+
+The Fiat--Shamir transform~\cite{fiat-shamir} replaces each verifier challenge by $\mathsf{Chal}$ on a transcript that has absorbed the statement and all earlier prover messages, with one exception: the final scalars $a,b$ of an inner-product argument (Construction~\ref{con:rp}, step~5) are sent but not absorbed into the shared transcript. Under the standard rules nothing is drawn after them on the same transcript. Under the no-touch rules the challenges of $\pi_{\mathrm{nt}}$ are drawn on the setup transcript after $\pi_{\mathrm{bit}}$ (Construction~\ref{con:notouch}) and do not absorb the $a,b$ of $\pi_{\mathrm{bit}}$. This is harmless: no later challenge depends on that pair, so the setup proof is exactly the Fiat--Shamir transform of the interactive protocol that sends the pair after the last challenge of $\pi_{\mathrm{nt}}$. That protocol has the same challenges and arities, Lemmas~\ref{lem:tree}, \ref{lem:fszk} and~\ref{lem:setup} are applied to it, and its extractor may take the pair of $\pi_{\mathrm{bit}}$ from any leaf below the corresponding node of the tree. The verifier repeats the same operations and applies the same predicate. Every transcript in this paper begins with a domain label and absorbs the canonical public parameters $\pp$ (Definition~\ref{def:pp}), the identity of the prover and the session identifier $\sid$ (Section~\ref{sec:session}), so a proof produced in one session, by one player, is rejected in any other.
+
+\begin{lemma}[Tree extraction in the random oracle model~\cite{afk}]\label{lem:tree}
+Let $\mathcal A$ be an oracle algorithm that makes at most $Q$ queries to $\RO$ and outputs a Fiat--Shamir transcript of a public-coin protocol with $\mu$ challenges, and let $\Psi$ be a predicate on such transcripts. Let $R$ be the output of one run of $\mathcal A$ with uniform coins and oracle. For all $k_0,\ldots,k_{\mu-1}\ge1$ there is an algorithm that takes $R$, reruns $\mathcal A$ an expected number of at most $\bar k+Q(\bar k-1)$ times with $\bar k=\prod_rk_r$, and outputs a $(k_0,\ldots,k_{\mu-1})$-tree of $\Psi$-accepted transcripts whose first path is $R$, except with probability
+\[
+  \Pr[\Psi(R)\wedge\text{no tree}]\le e_Q(\kappa):=\frac{(Q+1)\kappa}{1-\kappa}.
+\]
+\end{lemma}
+\begin{proof}
+Attema, Fehr and Klo\ss~\cite{afk} construct this algorithm and show that it outputs a tree with probability at least $(\varepsilon-(Q+1)\kappa)/(1-\kappa)$, where $\varepsilon=\Pr[\Psi(R)]$; their analysis uses the verifier only as a predicate on transcripts, and the first path of the tree is the initial run. A tree implies $\Psi(R)$, so $\Pr[\Psi(R)\wedge\text{no tree}]\le\varepsilon-(\varepsilon-(Q+1)\kappa)/(1-\kappa)\le(Q+1)\kappa/(1-\kappa)$.
+\end{proof}
+
+\begin{lemma}[Simulation by programming]\label{lem:fszk}
+Let a public-coin protocol be perfectly SHVZK, and suppose its simulator, at every challenge that it fixes in advance, has already output a group element that is uniform and independent of everything output before it. A Fiat--Shamir simulator that samples those challenges, runs the SHVZK simulator, and programs $\RO$ at the resulting transcript prefixes produces output at statistical distance at most $q_P(Q+q_P)/p$ from honest proofs, where $q_P$ is the number of programmed challenges and $Q$ bounds all other oracle queries.
+\end{lemma}
+\begin{proof}
+If no programmed prefix was queried before it is programmed, the programmed values are uniform and independent of earlier oracle answers, exactly like the honest oracle answers, and the output distributions coincide by perfect SHVZK. Each programmed prefix contains a fresh uniform group element, so it was queried before with probability at most $(Q+q_P)/p$; a union bound over the $q_P$ programmed challenges gives the claim.
+\end{proof}
+
+\subsection{The squaring protocol}\label{sec:square}
+The only non-linear relation we need is that a commitment $Q$ opens to the square of the value of a commitment $X$. The protocol below proves knowledge of $(a,r_1,r_2)$ with $X=g^ah^{r_1}$ and $Q=X^ah^{r_2}$; then $Q=g^{a^2}h^{ar_1+r_2}$. Its two equations share the exponent $a$ over the bases $g$ and $X$, as in the equality-of-discrete-logarithms protocol of Chaum and Pedersen~\cite{chaum-pedersen}. A prover that holds $Q=g^{a^2}h^\theta$ uses $r_2=\theta-ar_1$.
+
+\begin{construction}[$\Sq$]\label{con:square}
+Statement $(X,Q)\in\G^2$; witness $(a,r_1,r_2)$ with $X=g^ah^{r_1}$ and $Q=X^ah^{r_2}$.
+\begin{enumerate}[label=\arabic*.]
+  \item The prover samples $k_a,k_1,k_2\gets\Z_p$ and sends $T_1=g^{k_a}h^{k_1}$ and $T_2=X^{k_a}h^{k_2}$.
+  \item The verifier sends $c\gets\Z_p$.
+  \item The prover sends $z_a=k_a+ca$, $z_1=k_1+cr_1$, $z_2=k_2+cr_2$.
+  \item The verifier accepts iff $g^{z_a}h^{z_1}X^{-c}=T_1$ and $X^{z_a}h^{z_2}Q^{-c}=T_2$.
+\end{enumerate}
+Several instances are run in parallel with one shared challenge $c$.
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-square}
+zkb-core \code{sigma/square.rs}: \code{SquareProver::new} (step 1), \code{SquareProver::respond_in_place} (step 3), \code{recompute_first} and \code{verify} (step 4).
+\end{remark}
+
+\begin{lemma}\label{lem:square}
+$\Sq$ is complete, $2$-special sound without any assumption, and perfectly SHVZK. The same holds for any number of parallel instances with a shared challenge.
+\end{lemma}
+\begin{proof}
+Completeness: $g^{z_a}h^{z_1}=T_1X^c$ and $X^{z_a}h^{z_2}=T_2X^{ca}h^{cr_2}=T_2Q^c$.
+
+Special soundness: take accepting transcripts $(T_1,T_2;c;z_a,z_1,z_2)$ and $(T_1,T_2;c';z'_a,z'_1,z'_2)$ with $c\ne c'$. Dividing the two instances of each equation gives $g^{z_a-z'_a}h^{z_1-z'_1}=X^{c-c'}$ and $X^{z_a-z'_a}h^{z_2-z'_2}=Q^{c-c'}$. With $a=(z_a-z'_a)/(c-c')$, $r_1=(z_1-z'_1)/(c-c')$ and $r_2=(z_2-z'_2)/(c-c')$ this reads $X=g^ah^{r_1}$ and $Q=X^ah^{r_2}$, so $(a,r_1,r_2)$ is a witness. With a shared challenge, the same two transcripts give a witness for every instance.
+
+SHVZK: given $(X,Q)$ and $c$, the simulator samples $z_a,z_1,z_2\gets\Z_p$ and sets $T_1=g^{z_a}h^{z_1}X^{-c}$ and $T_2=X^{z_a}h^{z_2}Q^{-c}$. In an honest run $z_a,z_1,z_2$ are uniform and independent, being shifted by $k_a,k_1,k_2$, and $T_1,T_2$ are determined by them through the verification equations, as in the simulation. Instances with a shared challenge are simulated independently.
+\end{proof}
+
+In the simulation, $T_1$ is uniform and independent of the statement and of everything output before it, because $z_1$ is, which is the hypothesis of Lemma~\ref{lem:fszk}.
+
+\subsection{Aggregated range proofs over padded slots}\label{sec:rp}
+We use the aggregated range proof of Bünz et al.~\cite[Section~4.3]{bulletproofs} for $\nu$ committed values, each in $[0,2^\beta)$. The published protocol requires $\beta\nu$ to be a power of two. The variant below allows any $\nu\ge1$: the $\beta\nu$ bit slots are padded to
+\[
+  N'=2^{\lceil\lg(\beta\nu)\rceil}
+\]
+slots, and each padding slot carries the bit $0$ and the weight $0$. Slot $t=k\beta+i$ with $k\in[\nu]$, $i\in[\beta]$ holds bit $i$ of value $k$. Given $z$, the weight vector $\boldsymbol\zeta\in\Z_p^{N'}$ is
+\[
+  \zeta_{k\beta+i}=z^{2+k}2^i\quad(k\in[\nu],\,i\in[\beta]),\qquad\zeta_t=0\quad(\beta\nu\le t<N'),
+\]
+and
+\[
+  \Delta(y,z)=(z-z^2)\langle\one,\bv y^{N'}\rangle-z\langle\one,\boldsymbol\zeta\rangle.
+\]
+
+\begin{construction}[$\RP_\beta$]\label{con:rp}
+Common input: a transcript $\tr$, a bit width $1\le\beta\le64$, commitments $V_0,\ldots,V_{\nu-1}$ with $\nu\ge1$ and $N'\le N_{\max}$, and the first $N'$ vector generators $\bv g,\bv h$. Prover input: $v_k\in[0,2^\beta)$ and $\gamma_k$ with $V_k=g^{v_k}h^{\gamma_k}$.
+\begin{enumerate}[label=\arabic*.]
+  \item Absorb $\beta$ and $\nu$ as 64-bit integers (labels \code{rp-n}, \code{rp-m}) and $V_0,\ldots,V_{\nu-1}$ (label \code{V}).
+  \item Let $\bv a_L\in\{0,1\}^{N'}$ hold the bits of the values in their slots and $0$ in the padding slots, and $\bv a_R=\bv a_L-\one$. Sample $\alpha,\rho_S\gets\Z_p$ and $\bv s_L,\bv s_R\gets\Z_p^{N'}$, and set
+  \[
+    A=h^\alpha\bv g^{\bv a_L}\bv h^{\bv a_R},\qquad S=h^{\rho_S}\bv g^{\bv s_L}\bv h^{\bv s_R}.
+  \]
+  Absorb $A$ (label \code{A}) and $S$ (label \code{S}) and draw $y=\mathsf{Chal}(\tr,\lbl{y})$ and $z=\mathsf{Chal}(\tr,\lbl{z})$.
+  \item Let $l(X)=\bv a_L-z\one+\bv s_LX$, $r(X)=\bv y^{N'}\circ(\bv a_R+z\one+\bv s_RX)+\boldsymbol\zeta$ and $t(X)=\langle l(X),r(X)\rangle=t_0+t_1X+t_2X^2$. Sample $\tau_1,\tau_2\gets\Z_p$, set $T_1=g^{t_1}h^{\tau_1}$, $T_2=g^{t_2}h^{\tau_2}$, absorb them (labels \code{T1}, \code{T2}) and draw $x=\mathsf{Chal}(\tr,\lbl{x})$.
+  \item Set $\bv l=l(x)$, $\bv r=r(x)$, $\hat t=\langle\bv l,\bv r\rangle$, $\tau_x=\tau_2x^2+\tau_1x+\sum_kz^{2+k}\gamma_k$ and $\mu=\alpha+\rho_Sx$. Absorb $\hat t,\tau_x,\mu$ (labels \code{t_hat}, \code{tau_x}, \code{mu}) and draw $w=\mathsf{Chal}(\tr,\lbl{w})$.
+  \item Run the logarithmic inner-product argument of~\cite[Section~3]{bulletproofs} on $\tr$ for $\bv l,\bv r$ with bases $\bv g$, $\bv h'=(h_t^{y^{-t}})_t$ and inner-product base $\hat g=g^w$: absorb $N'$ as a 64-bit integer (label \code{ipa-n}); in each of the $\lg N'$ rounds send $L_r,R_r$, absorb them (labels \code{L}, \code{R}), draw a challenge $u_r$ (label \code{u}) and fold; finally send scalars $a,b$, which are not absorbed into $\tr$.
+\end{enumerate}
+The proof is $(A,S,T_1,T_2,L_0,\ldots,L_{\lg N'-1},R_0,\ldots,R_{\lg N'-1},\hat t,\tau_x,\mu,a,b)$, encoded in this order: $4+2\lg N'$ group elements and $5$ scalars, $32(9+2\lg N')$ bytes.
+
+The verifier checks that $1\le\beta\le64$, $\nu\ge1$, $N'\le N_{\max}$ and that the proof has $\lg N'$ rounds, performs the same transcript operations, rejects if any of $y,z,x,w,u_r$ is zero, and accepts iff
+\begin{equation}
+  g^{\hat t}h^{\tau_x}=\prod_kV_k^{z^{2+k}}\cdot g^{\Delta(y,z)}\cdot T_1^xT_2^{x^2},\label{eq:rp-t}
+\end{equation}
+and the inner-product argument $(L_r,R_r,a,b)$ is accepted for the element $P\,\hat g^{\,\hat t}$ with bases $\bv g,\bv h',\hat g$, where
+\begin{equation}
+  P=A\,S^x\,\bv g^{-z\one}\,\bv h'^{\,z\bv y^{N'}+\boldsymbol\zeta}\,h^{-\mu}.\label{eq:rp-ipa}
+\end{equation}
+For honest proofs $P=\bv g^{\bv l}\bv h'^{\bv r}$.
+The implementation evaluates~\eqref{eq:rp-t} and the inner-product check as one multi-exponentiation, weighting~\eqref{eq:rp-t} by $c=\mathsf{Chal}(\tr',\lbl{c})$, where $\tr'$ is a copy of the transcript that has also absorbed $a$ and $b$ (labels \code{ipa-a}, \code{ipa-b}). The copy has absorbed the whole proof, so $c$ is drawn after every prover message, and $\tr$ continues where the prover's transcript ends.
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-rp}
+zkb-core \code{bp/range.rs}: \code{prove} and \code{RangeProof::verify}, with \code{weights} ($\boldsymbol\zeta$), \code{delta} ($\Delta$), \code{padded_slots}, \code{encoded_len}, \code{RangeProof::encode} and \code{RangeProof::decode}; inner-product argument in \code{bp/ipa.rs}.
+\end{remark}
+
+\begin{lemma}\label{lem:rp}
+$\RP_\beta$ has the following properties.
+\begin{enumerate}[label=(\alph*)]
+  \item It is complete, except that the honest prover fails when a challenge is zero, which happens with probability at most $(4+\lg N')/p$.
+  \item Its interactive version is special sound relative to the discrete logarithm relation for the relation $\{(V_k)_k;(v_k,\gamma_k)_k: V_k=g^{v_k}h^{\gamma_k},\ v_k\in[0,2^\beta)\}$, with $4+\lg N'$ challenges $y,z,x,w,u_0,\ldots$ and arities $(N',\nu+2,3,2,7,\ldots,7)$.
+  \item It is perfectly SHVZK, with a simulator that fixes $y,z,x$ in advance, outputs a uniform $A$ before $y$ and $z$ and a uniform $T_2$ before $x$, and computes everything after $x$ as the honest prover does.
+  \item If the single batched equation holds for a transcript on which~\eqref{eq:rp-t} or the inner-product check fails, then $c$, which is drawn after the whole proof including $a$ and $b$, is the unique root of a nonzero linear polynomial; for a proof output by an algorithm making $Q$ oracle queries this happens with probability at most $(Q+1)/p$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(a) Expanding $t_0=\langle\bv a_L-z\one,\bv y^{N'}\circ(\bv a_R+z\one)+\boldsymbol\zeta\rangle$ gives, for any $\bv a_L,\bv a_R$,
+\begin{equation}
+  t_0=\langle\bv a_L\circ\bv a_R,\bv y^{N'}\rangle+z\langle\bv a_L-\bv a_R-\one,\bv y^{N'}\rangle+\langle\bv a_L,\boldsymbol\zeta\rangle+\Delta(y,z),
+  \label{eq:t0}
+\end{equation}
+in which the first two terms vanish for the honest $\bv a_L,\bv a_R=\bv a_L-\one$, and $\langle\bv a_L,\boldsymbol\zeta\rangle=\sum_kz^{2+k}\sum_i2^ia_{L,k\beta+i}=\sum_kz^{2+k}v_k$, because padding slots have weight $0$. Hence $g^{\hat t}h^{\tau_x}=g^{t_0+t_1x+t_2x^2}h^{\tau_x}$ equals the right side of~\eqref{eq:rp-t}. The element $P$ of~\eqref{eq:rp-ipa} equals $\bv g^{\bv l}\bv h'^{\bv r}$ by the definitions of $A$, $S$ and $\mu$ (in a padding slot $a_{R,t}=-1$, and $A$ contains $h_t^{-1}$), and the inner-product argument is complete for $P\hat g^{\hat t}=\bv g^{\bv l}\bv h'^{\bv r}\hat g^{\langle\bv l,\bv r\rangle}$~\cite{bulletproofs}.
+
+(b) The extractor in the security proof of the aggregated range proof of Bünz et al.~\cite{bulletproofs} treats $\boldsymbol\zeta$ only as a public vector computed from $z$ and the shape, so it applies unchanged; we recall its structure and check the final step for the padded weights. Below each $(y,z,x,w)$ node the inner-product extractor recovers $\bv l,\bv r$ with $P\hat g^{\hat t}=\bv g^{\bv l}\bv h'^{\bv r}\hat g^{\langle\bv l,\bv r\rangle}$ from a subtree of arity $7$ per round, since any seven distinct challenges contain four with pairwise distinct squares, which is what that extractor uses. Two values $w\ne w'$ for the same $(y,z,x)$ give $g^{(w-w')\hat t}=\bv g^{\bv l-\bv l'}\bv h'^{\bv r-\bv r'}g^{w\langle\bv l,\bv r\rangle-w'\langle\bv l',\bv r'\rangle}$, since $P$ does not involve $g$; this is a relation unless $\bv l=\bv l'$, $\bv r=\bv r'$ and $\hat t=\langle\bv l,\bv r\rangle$, so $P=\bv g^{\bv l}\bv h'^{\bv r}$. Two values of $x$ give openings of $A$ and $S$ over $(h,\bv g,\bv h)$, hence $\bv a_L,\bv a_R,\bv s_L,\bv s_R$ with $\bv l=\bv a_L-z\one+\bv s_Lx$ and $\bv r=\bv y^{N'}\circ(\bv a_R+z\one+\bv s_Rx)+\boldsymbol\zeta$. Three values of $x$ and~\eqref{eq:rp-t} give openings of $T_1$, $T_2$ and of $\prod_kV_k^{z^{2+k}}g^{\Delta(y,z)}$, whose value must equal $t_0=\langle l(0),r(0)\rangle$. With $\nu+2$ values of $z$ per $y$, the Vandermonde matrix $(z^{2+k})$ yields openings $(v_k,\gamma_k)$ of each $V_k$. Openings of the same element extracted in different subtrees agree, or Lemma~\ref{lem:binding} gives a relation. Substituting into~\eqref{eq:t0}, every $(y,z)$ in the tree satisfies
+\[
+  f(y,z):=\sum_ty^t\bigl[(\bv a_L\circ\bv a_R)_t+z(\bv a_L-\bv a_R-\one)_t\bigr]+\sum_kz^{2+k}\Bigl(\sum_i2^ia_{L,k\beta+i}-v_k\Bigr)=0.
+\]
+For a fixed $y$ in the tree, $f(y,\cdot)$ has degree at most $\nu+1$ in $z$ and vanishes at $\nu+2$ points, so all its coefficients vanish; these are $P_0(y)=\sum_ty^t(\bv a_L\circ\bv a_R)_t$, $P_1(y)=\sum_ty^t(\bv a_L-\bv a_R-\one)_t$ and the constants $e_k=\sum_i2^ia_{L,k\beta+i}-v_k$, since the monomials $z^0$, $z^1$ and $z^{2+k}$ are distinct. The polynomials $P_0,P_1$ have degree below $N'$ and vanish at $N'$ distinct values of $y$, so $\bv a_L\circ\bv a_R=\bv0$ and $\bv a_R=\bv a_L-\one$. Hence every entry of $\bv a_L$ is a bit, including the padding entries, and $v_k=\sum_{i<\beta}2^ia_{L,k\beta+i}\in[0,2^\beta)$. The padding slots carry weight $0$ and enter no value, so they impose only that their own entries are bits.
+
+(c) Given the statement and $y,z,x$ (and the later challenges as they are drawn), the simulator samples $A,T_2\gets\G$, $\bv l,\bv r\gets\Z_p^{N'}$ and $\mu,\tau_x\gets\Z_p$, sets $\hat t=\langle\bv l,\bv r\rangle$, solves~\eqref{eq:rp-t} for $T_1$ and $P=\bv g^{\bv l}\bv h'^{\bv r}$ in~\eqref{eq:rp-ipa} for $S$ (possible since $x\ne0$), and runs the honest inner-product prover on $\bv l,\bv r$. In an honest run, for fixed bits and challenges with $x,y\ne0$, the map from $(\alpha,\rho_S,\bv s_L,\bv s_R,\tau_1,\tau_2)$ to $(A,\mu,\bv l,\bv r,\tau_x,T_2)$ is a bijection onto $\G\times\Z_p\times\Z_p^{N'}\times\Z_p^{N'}\times\Z_p\times\G$: $A$ is determined by $\alpha$, then $\mu$ by $\rho_S$, $\bv l$ by $\bv s_L$, $\bv r$ by $\bv s_R$, $T_2$ by $\tau_2$ and $\tau_x$ by $\tau_1$. So these values are uniform, $S$ and $T_1$ are determined by them through the verification equations, and the inner-product argument is a function of $\bv l,\bv r$ and the challenges, exactly as in the simulation. The padding affects neither step. The inner-product argument is run on vectors that the linear-size protocol would send in the clear, which is why it needs no simulation.
+
+(d) The batched check is $E_1\cdot E_2^{\,c}=1$ where $E_1=1$ expresses the inner-product check and $E_2=1$ expresses~\eqref{eq:rp-t}. If $E_2\ne1$ at most one $c$ works, and if $E_2=1\ne E_1$ none does. The weight $c$ is an oracle output on a prefix that contains the statement, every element and scalar of the proof, including $a$ and $b$, and all earlier challenges, so the prefix fixes $E_1$ and $E_2$ and with them the bad value of $c$. Each oracle query on such a prefix hits the bad value with probability $1/p$, and the proof's own prefix, if it was never queried, does so with probability $1/p$ when the verifier queries it.
+\end{proof}
+
+\begin{remark}
+When $\beta\nu$ is a power of two the construction is the aggregated range proof of~\cite{bulletproofs} as implemented in the dalek Bulletproofs library, including the inner-product base $\hat g=g^w$. Padding the statement with $N'/\beta-\nu$ commitments to $0$ would be an equivalent alternative when $\beta$ divides $N'$; with zero-weight slots the statement consists of the $\nu$ real commitments only.
+\end{remark}
+
+\section{Encoding a fleet}\label{sec:encoding}
+\subsection{Board, ships and parameters}\label{sec:board}
+The board has $N=n^2$ cells $i\in[N]$, $i=nx_i+y_i$, where $x_i=\lfloor i/n\rfloor$ is the row and $y_i=i\bmod n$ the column, both in $[n]$. For an axis $d\in\{x,y\}$ we write $d_i$ for the coordinate of cell $i$ on that axis. The fleet has $m$ ships $j\in[m]$ with public lengths $\ell_0,\ldots,\ell_{m-1}\ge2$ and $T=\sum_j\ell_j$. The standard game has $n=10$, $N=100$, $m=5$, $(\ell_j)_j=(5,4,3,3,2)$ and $T=17$; the order of the ships is fixed and public. The constructions assume $\ell_j\le8$ for every $j$, because the not-sunk proof of Section~\ref{sec:answers} shifts each hit count by the constant $8$ and proves a $3$-bit range, and $N\le255$, because cell indices, ship indices and the shot count are sent and absorbed as single bytes (Construction~\ref{con:answer} and Construction~\ref{con:session}, S5). The implementation fixes the standard parameters. A placement of ship $j$ is a top or left cell $(x,y)$ and an orientation $o_j\in\{0,1\}$. It covers the cells $(x+t,y)$ for $t<\ell_j$ if $o_j=1$ (vertical: the rows vary) and $(x,y+t)$ if $o_j=0$ (horizontal), all of which must lie on the board. A fleet is legal if the cell sets $\cells_F(j)$ of its ships are pairwise disjoint. Under the no-touch rules it must also hold that no cell of one ship is one of the eight neighbours, diagonals included, of a cell of another ship.
+
+\begin{definition}[Public parameters]\label{def:pp}
+The canonical parameter string $\pp$ is the concatenation, with integers little-endian and strings prefixed by a 16-bit length, of: the protocol identifier \code{zkbattleship}; the protocol version $2$ (16 bits); the suite identifier \code{ristretto255+sha512}; $n$ (8 bits); $m$ (16 bits); the lengths $\ell_0,\ldots,\ell_{m-1}$ (8 bits each); the construction identifier \code{zkbattleship/construction/ship-indicators}; the construction version $1$ (16 bits); the rule set (8 bits, $0$ standard, $1$ no-touch); the generator domain $D$; $N_{\max}$ (32 bits); and the encodings of $g$ and $h$. For the standard board $\pp$ has 196 bytes. Its identifier is
+\[
+  \mathrm{params\_id}=\text{SHA-512/256}\bigl(\text{\code{zkbattleship/reference/v1/params-id}}\,\|\,\pp\bigr).
+\] The full string $\pp$ is absorbed into every proof transcript, and $\mathrm{params\_id}$ enters the session identifier, so the rule set is fixed before any proof is exchanged.
+\end{definition}
+
+\begin{remark}[Implementation]\label{rem:impl-encoding}
+zkb-core \code{params.rs}: \code{canonical_parameter_bytes}, \code{derive_params_id}, \code{CellIndex}; placements and legality in \code{fleet.rs}, \code{Fleet::new}, \code{Fleet::ship_bits}, \code{Fleet::orientation_bits}.
+\end{remark}
+
+\subsection{Indicator vectors and derived commitments}\label{sec:indicators}
+A fleet is encoded as the binary string $s\in\{0,1\}^{mN}$ with $s_{j,i}=1$ if and only if ship $j$ covers cell $i$, stored ship-major at position $jN+i$, together with its orientation vector $o\in\{0,1\}^m$. Each bit is committed separately,
+\[
+  C_{j,i}=g^{s_{j,i}}h^{\rho_{j,i}}\qquad(j\in[m],\ i\in[N]),
+\]
+with uniform $\rho_{j,i}$, and each orientation as $O_j=g^{o_j}h^{\omega_j}$. Committing per ship is what makes a sink provable later. The board is never committed: both parties derive
+\[
+  B_i=\prod_jC_{j,i}=\Com(b_i;\bar\rho_i),\qquad b_i=\sum_js_{j,i},\quad\bar\rho_i=\sum_j\rho_{j,i},
+\]
+and, for each ship $j$ and axis $d$,
+\[
+  L_j=\prod_iC_{j,i},\qquad X_{j,d}=\prod_iC_{j,i}^{\,d_i},\qquad Z_{j,d}=\prod_iC_{j,i}^{\,d_i^2},
+\]
+which by~\eqref{eq:hom} commit to the integers
+\[
+  \textstyle\sum_is_{j,i}=|\cells(j)|,\qquad a_{j,d}=\sum_id_is_{j,i},\qquad e_{j,d}=\sum_id_i^2s_{j,i},
+\]
+with blinders $\lambda_j=\sum_i\rho_{j,i}$, $r_{j,d}=\sum_id_i\rho_{j,i}$ and $r'_{j,d}=\sum_id_i^2\rho_{j,i}$. The first moment $a_{j,d}$ and second moment $e_{j,d}$ are linear in the bits, so the verifier can rederive their commitments.
+
+\subsection{The spread of a set of integers}\label{sec:spread}
+For integers $a_0,\ldots,a_{\ell-1}$ define the spread
+\[
+  \spr(a)=\ell\sum_ta_t^2-\Bigl(\sum_ta_t\Bigr)^2,\qquad
+  K_\ell=\frac{\ell^2(\ell^2-1)}{12}.
+\]
+For the standard fleet $K_5=50$, $K_4=20$, $K_3=6$ and $K_2=1$. $K_\ell$ is an integer because among $\ell-1,\ell,\ell+1$ one is divisible by $3$, and $\ell^2$ is divisible by $4$ for even $\ell$ while $(\ell-1)(\ell+1)$ is divisible by $8$ for odd $\ell$.
+
+\begin{lemma}[Spread]\label{lem:spread}
+For integers $a_0,\ldots,a_{\ell-1}$:
+\begin{enumerate}[label=(\roman*)]
+  \item $\spr(a)=\sum_{t<t'}(a_t-a_{t'})^2$ (Lagrange's identity), and $\spr$ is invariant under translation $a_t\mapsto a_t+c$;
+  \item $\spr(a)=0$ if and only if $a_0=\cdots=a_{\ell-1}$;
+  \item if the $a_t$ are pairwise distinct, then $\spr(a)\ge K_\ell$, with equality if and only if $\{a_0,\ldots,a_{\ell-1}\}=\{c,c+1,\ldots,c+\ell-1\}$ for some integer $c$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(i) $\sum_{t<t'}(a_t-a_{t'})^2=\frac12\sum_{t,t'}(a_t^2-2a_ta_{t'}+a_{t'}^2)=\ell\sum_ta_t^2-(\sum_ta_t)^2$. The pairwise differences do not change under translation.
+
+(ii) By (i), $\spr(a)$ is a sum of squares of integers, which vanishes iff every difference does.
+
+(iii) Sort the values as $a_{(0)}<a_{(1)}<\cdots<a_{(\ell-1)}$. Consecutive distinct integers differ by at least $1$, so $a_{(t')}-a_{(t)}\ge t'-t>0$ for $t<t'$, and $(a_{(t')}-a_{(t)})^2\ge(t'-t)^2$, with equality iff $a_{(t')}-a_{(t)}=t'-t$. Summing over pairs and using (i),
+\[
+  \spr(a)\ge\sum_{t<t'}(t'-t)^2=\spr(0,1,\ldots,\ell-1).
+\]
+Equality holds iff it holds for every pair, in particular for consecutive pairs, iff $a_{(t)}=a_{(0)}+t$ for all $t$; conversely every such run attains it, by translation invariance. Finally,
+\[
+  \spr(0,\ldots,\ell-1)=\ell\cdot\frac{(\ell-1)\ell(2\ell-1)}{6}-\frac{\ell^2(\ell-1)^2}{4}=\ell^2(\ell-1)\,\frac{2(2\ell-1)-3(\ell-1)}{12}=\frac{\ell^2(\ell^2-1)}{12}.
+\]
+\end{proof}
+
+Coordinates start at $0$ in the implementation; by translation invariance the choice of origin does not affect Lemma~\ref{lem:spread} or equation~\eqref{eq:straight} below.
+
+\subsection{Legality as algebraic relations}\label{sec:legality}
+\begin{theorem}[Legality]\label{thm:legality}
+Let $p>2\max_j\ell_j^2(n-1)^2+\max_jK_{\ell_j}$. For $s\in\Z_p^{mN}$ and $o\in\Z_p^m$ the following are equivalent.
+\begin{enumerate}[label=(\arabic*)]
+  \item $s$ is the indicator encoding of a legal fleet and $o$ is its orientation vector.
+  \item The following relations hold in $\Z_p$:
+  \begin{enumerate}[label=(R\arabic*),leftmargin=3em]
+    \item $s_{j,i}\in\{0,1\}$ for all $j,i$;
+    \item $b_i=\sum_js_{j,i}\in\{0,1\}$ for all $i$;
+    \item $o_j\in\{0,1\}$ for all $j$;
+    \item $\sum_is_{j,i}=\ell_j$ for all $j$;
+    \item for all $j$, with $\ell=\ell_j$,
+    \begin{equation}
+      \ell e_{j,x}-a_{j,x}^2=K_\ell\,o_j,\qquad \ell e_{j,y}-a_{j,y}^2=K_\ell\,(1-o_j).
+      \label{eq:straight}
+    \end{equation}
+  \end{enumerate}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For $S_j=\{i:s_{j,i}=1\}$, the left sides of~\eqref{eq:straight} are $\spr((x_i)_{i\in S_j})$ and $\spr((y_i)_{i\in S_j})$ whenever (R1) and (R4) hold.
+
+(1)$\Rightarrow$(2). (R1), (R3) and (R4) hold by construction and (R2) by disjointness. A vertical ship of length $\ell$ has all cells in one column and its rows form a run of $\ell$ consecutive integers, so its column spread is $0$ and its row spread is $K_\ell$ by Lemma~\ref{lem:spread}; with $o_j=1$ this is~\eqref{eq:straight}. A horizontal ship is symmetric with $o_j=0$.
+
+(2)$\Rightarrow$(1). By (R1), $S_j$ is well defined and $\sum_is_{j,i}=|S_j|\le N<p$ as an integer, so (R4) gives $|S_j|=\ell_j$. The integers $\ell e_{j,d}$ and $a_{j,d}^2$ lie in $[0,\ell^2(n-1)^2]$ and $0\le K_\ell o_j\le K_\ell$ by (R3), so each side difference in~\eqref{eq:straight} is an integer of absolute value below $p$; congruence modulo $p$ is therefore equality over $\Z$. If $o_j=1$, the column spread of $S_j$ is $0$, so all its cells share a column by Lemma~\ref{lem:spread}(ii); being distinct cells, they have distinct rows, whose spread is $K_\ell$, so they form a run of consecutive rows by Lemma~\ref{lem:spread}(iii). Thus $S_j$ is a vertical segment of length $\ell_j$ on the board. If $o_j=0$ the same argument with the axes exchanged gives a horizontal segment. Finally $b_i$ is an integer in $[0,m]$ with $m<p$, so (R2) says that at most one ship covers each cell, which is disjointness. The segments $S_j$ with orientations $o_j$ form a legal fleet whose encoding is $s$.
+\end{proof}
+
+For the standard board the bound on $p$ is $2\cdot25\cdot81+50=4100$; every integer that appears in~\eqref{eq:straight} lies in $(-2100,2100)$.
+
+Equations~(1) and~(2) of the extended abstract are the definition of $K_\ell$ in Section~\ref{sec:spread} and~\eqref{eq:straight}. The abstract indexes ships from $1$ and writes $S$ for a ship's cell set, which is $S_j$ here; in this paper $S$ denotes the set of shots.
+
+\section{The setup proof}\label{sec:setup}
+Every relation in Theorem~\ref{thm:legality} is proved once, before play. Relations (R1)--(R3) are one aggregated range proof for $[0,2)$ over the $mN$ ship bits, the $N$ derived board cells and the $m$ orientation bits; for the standard board these are $500+100+5=605$ values. (R4) is an opening of $L_j$, one scalar per ship. For (R5), the prover commits to the square of each first moment and proves it with $\Sq$, after which~\eqref{eq:straight} is a linear relation among commitments, proved by revealing one scalar per axis per ship. Write $K_j=K_{\ell_j}$.
+
+\begin{construction}[Setup proof]\label{con:setup}
+Common input: $\pp$, the prover's identity $\id_P$ (a 32-byte Ed25519 verifying key) and $\sid$. Prover input: a legal fleet with encoding $(s,o)$ and blinders $\rho_{j,i}$.
+
+\emph{Prove.}
+\begin{enumerate}[label=P\arabic*.]
+  \item\label{step:P1} Compute $C_{j,i}=g^{s_{j,i}}h^{\rho_{j,i}}$ for $j\in[m]$, $i\in[N]$.
+  \item\label{step:P2} Sample $\omega_j,\theta_{j,x},\theta_{j,y}\gets\Z_p$ and compute $O_j=g^{o_j}h^{\omega_j}$ and $Q_{j,d}=g^{a_{j,d}^2}h^{\theta_{j,d}}$, where $a_{j,d}$ is computed over the integers.
+  \item\label{step:P3} Compute the derived commitments $B_i,L_j,X_{j,d},Z_{j,d}$ and their blinders $\bar\rho_i,\lambda_j,r_{j,d},r'_{j,d}$ (Section~\ref{sec:indicators}).
+  \item\label{step:P4} $\tr\gets\mathsf{Init}($\code{zkbattleship/paper/v1/setup}$)$; absorb $\pp$ (\code{pp}), $\id_P$ (\code{prover-id}), $\sid$ (\code{sid}), and one message (\code{commitments}) holding the encodings of $C_{0,0},\ldots,C_{m-1,N-1}$ in ship-major order, then $O_0,\ldots,O_{m-1}$, then $Q_{0,x},Q_{0,y},\ldots,Q_{m-1,x},Q_{m-1,y}$.
+  \item\label{step:P5} For each $(j,d)$ in the order $(0,x),(0,y),(1,x),\ldots,(m-1,y)$, compute the first message $(T_{1,j,d},T_{2,j,d})$ of $\Sq$ on statement $(X_{j,d},Q_{j,d})$ with witness $(a_{j,d},r_{j,d},\theta_{j,d}-a_{j,d}r_{j,d})$, and absorb $T_1$ (\code{sq-T1}) and $T_2$ (\code{sq-T2}).
+  \item\label{step:P6} Draw the shared challenge $c=\mathsf{Chal}(\tr,\lbl{c})$ and compute the responses $(z_{a,j,d},z_{1,j,d},z_{2,j,d})$ of all $2m$ instances.
+  \item\label{step:P7} Compute the revealed scalars
+  \[
+    \lambda_j=\sum_i\rho_{j,i},\qquad
+    \delta_{j,x}=\ell_jr'_{j,x}-\theta_{j,x}-K_j\omega_j,\qquad
+    \delta_{j,y}=\ell_jr'_{j,y}-\theta_{j,y}+K_j\omega_j.
+  \]
+  \item\label{step:P8} Absorb, for each $(j,d)$ in the order of P5, $z_a$ (\code{sq-za}), $z_1$ (\code{sq-z1}), $z_2$ (\code{sq-z2}); then $\lambda_0,\ldots,\lambda_{m-1}$ (\code{lambda}); then $\delta_{0,x},\delta_{0,y},\ldots,\delta_{m-1,y}$ (\code{delta}).
+  \item\label{step:P9} Run $\RP_1$ on $\tr$ over the $mN+N+m$ commitments formed by the $C_{j,i}$ in ship-major order, then $B_0,\ldots,B_{N-1}$, then $O_0,\ldots,O_{m-1}$, with values $(s,b,o)$ and blinders $(\rho,\bar\rho,\omega)$ in the same order. Call the proof $\pi_{\mathrm{bit}}$.
+  \item\label{step:P10} Under the no-touch rules, run Construction~\ref{con:notouch} on $\tr$.
+  \item\label{step:P11} Send the setup message
+  \[
+    M=\bigl((C_{j,i}),(O_j),(Q_{j,d}),(T_{1,j,d},T_{2,j,d}),(z_{a,j,d},z_{1,j,d},z_{2,j,d}),(\lambda_j),(\delta_{j,d}),\pi_{\mathrm{bit}}[,\pi_{\mathrm{nt}}]\bigr),
+  \]
+  encoded in the order of Table~\ref{tab:layout}.
+\end{enumerate}
+
+\emph{Verify.} On input $M$ and the claimed prover identity $\id_P$:
+\begin{enumerate}[label=V\arabic*.]
+  \item\label{step:V1} Reject unless $M$ has exactly the length of Table~\ref{tab:layout} for the rule set, every element encoding is canonical and valid, and every scalar encoding is canonical.
+  \item\label{step:V2} Recompute $B_i,L_j,X_{j,d},Z_{j,d}$ from the $C_{j,i}$, repeat P4 and P5 on a fresh transcript with the received values, and draw $c$.
+  \item\label{step:V3} Length: check $L_j\,g^{-\ell_j}=h^{\lambda_j}$ for every $j$.
+  \item\label{step:V4} Squares: check the verification equations of $\Sq$ for $(X_{j,d},Q_{j,d})$ with $(T_{1,j,d},T_{2,j,d})$, $c$ and $(z_{a,j,d},z_{1,j,d},z_{2,j,d})$ for every $(j,d)$.
+  \item\label{step:V5} Straightness: with
+  \[
+    D_{j,x}=Z_{j,x}^{\,\ell_j}\,Q_{j,x}^{-1}\,O_j^{-K_j},\qquad
+    D_{j,y}=Z_{j,y}^{\,\ell_j}\,Q_{j,y}^{-1}\,g^{-K_j}\,O_j^{\,K_j},
+  \]
+  check $D_{j,d}=h^{\delta_{j,d}}$ for every $(j,d)$.
+  \item\label{step:V6} Repeat P8 and verify $\pi_{\mathrm{bit}}$ as $\RP_1$ on $\tr$ over the commitments of P9.
+  \item\label{step:V7} Under the no-touch rules, verify $\pi_{\mathrm{nt}}$ as in Construction~\ref{con:notouch}.
+  \item\label{step:V8} Accept and keep $(C_{j,i})$ and $(B_i)$ for play.
+\end{enumerate}
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-setup}
+zkb-core \code{setup.rs}: \code{prove_with_rng} and \code{prove_witness} (P1--P11), \code{verify} (V2--V8), \code{SetupMessage::encode} and \code{SetupMessage::decode} (layout, V1), with \code{statement_transcript}, \code{append_firsts}, \code{append_responses}, \code{cell_commitments}, \code{moment_commitments}, \code{straightness_commitment} and \code{min_spread} ($K_\ell$).
+\end{remark}
+
+By~\eqref{eq:hom}, $D_{j,x}$ commits to $\ell_je_{j,x}-a_{j,x}^2-K_jo_j$ and $D_{j,y}$ to $\ell_je_{j,y}-a_{j,y}^2-K_j(1-o_j)$, with blinders $\ell_jr'_{j,d}-(a_{j,d}r_{j,d}+r_{2,j,d})\mp K_j\omega_j=\delta_{j,d}$, since the $\Sq$ witness has $a_{j,d}r_{j,d}+r_{2,j,d}=\theta_{j,d}$. Both values are zero exactly when~\eqref{eq:straight} holds.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}lrlrr@{}}
+\toprule
+Field & Count & Kind & Bytes & Offset\\
+\midrule
+$C_{j,i}$, ship-major & $mN=500$ & element & 16,000 & 0\\
+$O_j$ & $m=5$ & element & 160 & 16,000\\
+$Q_{j,x},Q_{j,y}$, $j$-major & $2m=10$ & element & 320 & 16,160\\
+$(T_1,T_2)$ per $(j,d)$ & $4m=20$ & element & 640 & 16,480\\
+$(z_a,z_1,z_2)$ per $(j,d)$ & $6m=30$ & scalar & 960 & 17,120\\
+$\lambda_j$ & $m=5$ & scalar & 160 & 18,080\\
+$\delta_{j,x},\delta_{j,y}$, $j$-major & $2m=10$ & scalar & 320 & 18,240\\
+$\pi_{\mathrm{bit}}$, $\RP_1$ over 605 values, $N'=1024$ & $24+5$ & both & 928 & 18,560\\
+\midrule
+Standard total & $559+50$ & & 19,488 & \\
+$\pi_{\mathrm{nt}}$, $\RP_8$ over 500 values, $N'=4096$ & $28+5$ & both & 1,056 & 19,488\\
+No-touch total & $587+55$ & & 20,544 & \\
+\bottomrule
+\end{tabular}
+\caption{Layout of the setup message for the standard board. Group elements and scalars are 32 bytes each; there is no tag byte.}
+\label{tab:layout}
+\end{table}
+
+For general parameters the standard setup message has $mN+7m+4+2\lg N'$ group elements and $9m+5$ scalars, with $N'=2^{\lceil\lg(mN+N+m)\rceil}$. For the standard board, $605$ slots pad to $N'=1024$, so $\pi_{\mathrm{bit}}$ has $4+2\cdot10=24$ group elements, and the message has $500+5+10+20+24=559$ group elements and $30+5+10+5=50$ scalars, $(559+50)\cdot32=19{,}488$ bytes.
+
+\begin{lemma}[Setup proof]\label{lem:setup}
+Consider the interactive protocol in which the challenges of Construction~\ref{con:setup} (the $\Sq$ challenge $c$ and the challenges of $\pi_{\mathrm{bit}}$ and, under the no-touch rules, of $\pi_{\mathrm{nt}}$) are sent by the verifier.
+\begin{enumerate}[label=(\alph*)]
+  \item An honest prover with a legal fleet is accepted, except with the probability that a range-proof challenge is zero.
+  \item The protocol is special sound relative to the discrete logarithm relation, with arity $2$ for $c$ followed by the arities of Lemma~\ref{lem:rp}(b) for each range proof, for the relation of statements $(\pp,\id_P,\sid,(C_{j,i}),(O_j),(Q_{j,d}))$ and witnesses consisting of a legal fleet $(s,o)$ (legal under the rule set of $\pp$) with openings $(s_{j,i},\rho_{j,i})$ of every $C_{j,i}$.
+  \item It is perfectly SHVZK for the messages after $(C_{j,i}),(O_j),(Q_{j,d}),(\lambda_j),(\delta_{j,d})$: given these values and the challenges, a simulator outputs the $\Sq$ messages and the range proofs with the honest distribution, and it satisfies the hypothesis of Lemma~\ref{lem:fszk}.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(a) V3 holds by~\eqref{eq:hom} and (R4), V4 by Lemma~\ref{lem:square}, V5 by the computation above and Theorem~\ref{thm:legality}, and V6 by Lemma~\ref{lem:rp}(a) since (R1)--(R3) hold; V7 is Lemma~\ref{lem:notouch}.
+
+(b) From the subtree below the first value of $c$, Lemma~\ref{lem:rp}(b) yields openings $(s_{j,i},\rho_{j,i})$ of $C_{j,i}$, $(b'_i,\bar\rho'_i)$ of $B_i$ and $(o_j,\omega_j)$ of $O_j$, all with values in $\{0,1\}$, or a relation. The two values of $c$ and Lemma~\ref{lem:square} yield $(a'_{j,d},r_{1,j,d},r_{2,j,d})$ with $X_{j,d}=g^{a'_{j,d}}h^{r_{1,j,d}}$ and $Q_{j,d}=g^{a'^2_{j,d}}h^{a'_{j,d}r_{1,j,d}+r_{2,j,d}}$. By~\eqref{eq:hom} the openings of the $C_{j,i}$ give openings of $B_i$ with value $\sum_js_{j,i}$, of $L_j$ with value $\sum_is_{j,i}$, of $X_{j,d}$ with value $a_{j,d}$ and of $Z_{j,d}$ with value $e_{j,d}$. Lemma~\ref{lem:binding} turns every disagreement into a relation, so we may assume: $b'_i=\sum_js_{j,i}$, which is (R2); $a'_{j,d}=a_{j,d}$, so $Q_{j,d}$ opens to $a_{j,d}^2$; V3 says $L_j$ opens to $(\ell_j,\lambda_j)$, so $\sum_is_{j,i}=\ell_j$, which is (R4); V5 says $D_{j,d}$ opens to $(0,\delta_{j,d})$, while~\eqref{eq:hom} gives it the value $\ell_je_{j,d}-a_{j,d}^2-K_jo_j$ or $\ell_je_{j,d}-a_{j,d}^2-K_j(1-o_j)$, which is (R5). (R1) and (R3) are the range statements. By Theorem~\ref{thm:legality}, $(s,o)$ encodes a legal fleet. Under the no-touch rules, Lemma~\ref{lem:notouch} adds the no-touch condition from the subtree of $\pi_{\mathrm{nt}}$.
+
+(c) The $\Sq$ statements $(X_{j,d},Q_{j,d})$ and the range-proof statements are computed from the given commitments, so the simulators of Lemma~\ref{lem:square} and Lemma~\ref{lem:rp}(c) apply. The values $\lambda_j,\delta_{j,d}$ are absorbed after $c$ and before the range proofs and are given. The first $T_1$ of the $\Sq$ simulation is uniform given everything before it, and so are $A$ and $T_2$ of each range-proof simulation.
+\end{proof}
+
+\section{Play}\label{sec:play}
+\subsection{Public and secret state}\label{sec:state}
+After both setups are accepted, each board has a public state kept identically by both players: the set $S$ of cells shot so far, its size $|S|$, the hit-count commitments $H_j=\prod_{c\in S}C_{j,c}$ for every ship $j$, and the set of ships announced sunk. Registering a shot at $i$ sets $S\gets S\cup\{i\}$ and $H_j\gets H_jC_{j,i}$ for every $j$. The defender mirrors this privately with the hit counts $h_j=\sum_{c\in S}s_{j,c}$ and their blinders $\eta_j=\sum_{c\in S}\rho_{j,c}$, so that $H_j=\Com(h_j;\eta_j)$, updating every ship on every shot.
+
+\begin{definition}[Ideal answer]\label{def:out}
+For a legal fleet $F$, a set $S$ of earlier shots and a fresh cell $i\notin S$,
+\[
+  \Out_F(S,i)=
+  \begin{cases}
+    \mathsf{Miss}&\text{if no ship of $F$ covers $i$},\\
+    \mathsf{Sunk}(j,\cells_F(j))&\text{if ship $j$ covers $i$ and }\cells_F(j)\subseteq S\cup\{i\},\\
+    \mathsf{Hit}&\text{otherwise}.
+  \end{cases}
+\]
+\end{definition}
+
+\subsection{Answers}\label{sec:answers}
+A shot at cell $i$ is answered by opening $B_i$. Only the blinder $\bar\rho_i$ is sent; the value of the opening is implied by the answer's tag. After a hit, the defender either announces the sunk ship by opening its $\ell_j$ commitments, or proves for every unsunk ship that fewer than $\ell_j$ of its cells have been hit, with one aggregated range proof on the hit-count commitments. Since $0\le h_j\le\ell_j\le8$ by the setup (the hit cells of ship $j$ are distinct cells among its $\ell_j$), it suffices to prove $h_j+8-\ell_j\in[0,8)$ with $3$ bits: the shifted value lies in $[8-\ell_j,8]$ and is below $8$ exactly when $h_j<\ell_j$.
+
+\begin{construction}[Answering a shot]\label{con:answer}
+The defender holds its fleet, $\rho$, and the private state of Section~\ref{sec:state}; both players have registered the fresh shot $i$. Let $\bar\rho_i=\sum_j\rho_{j,i}$.
+\begin{enumerate}[label=A\arabic*.]
+  \item If $b_i=0$, send $\mathsf{Miss}$: the byte $\mathtt{00}$ followed by $\bar\rho_i$ (33 bytes).
+  \item Otherwise let $j$ be the ship with $s_{j,i}=1$. If $h_j=\ell_j$, send $\mathsf{Sunk}$: the byte $\mathtt{02}$, $\bar\rho_i$, the byte $j$, and for each cell $c\in\cells(j)$ in strictly increasing order the byte $c$ followed by $\sigma_c=\rho_{j,c}$; this is $34+33\ell_j$ bytes. Mark $j$ sunk.
+  \item Otherwise let $U=(k_0<k_1<\cdots)$ be the ships not announced sunk, $\nu=|U|$, and $V_t=H_{k_t}\,g^{\,8-\ell_{k_t}}$. Let $\tr\gets\mathsf{Init}($\code{zkbattleship/paper/v1/not-sunk}$)$ and absorb $\pp$ (\code{pp}), the defender's identity (\code{defender-id}), $\sid$ (\code{sid}), $|S|$ as one byte (\code{shots}; the number of shots on this board including the current one) and $i$ as one byte (\code{cell}). Run $\RP_3$ on $\tr$ over $V_0,\ldots,V_{\nu-1}$ with values $h_{k_t}+8-\ell_{k_t}$ and blinders $\eta_{k_t}$, obtaining $\pi_{\mathrm{ns}}$. Send $\mathsf{Hit}$: the byte $\mathtt{01}$, $\bar\rho_i$, $\pi_{\mathrm{ns}}$.
+\end{enumerate}
+\end{construction}
+
+\begin{construction}[Checking an answer]\label{con:check}
+The shooter holds the defender's accepted $(C_{j,i})$, $(B_i)$ and the public state, and has registered its shot $i$. It decodes the answer under the current number $\nu$ of unsunk ships and rejects unless the tag is $\mathtt{00}$, $\mathtt{01}$ or $\mathtt{02}$, the length is exactly the one the tag allows ($33$; $33$ plus the length of $\RP_3$ over $\nu\ge1$ values; $34+33\ell_j$), every group-element encoding is canonical and valid, and every scalar encoding is canonical. Then:
+\begin{enumerate}[label=C\arabic*.]
+  \item $\mathsf{Miss}(\hat\rho)$: accept iff $B_i=h^{\hat\rho}$.
+  \item $\mathsf{Hit}(\hat\rho,\pi_{\mathrm{ns}})$: accept iff $B_i=g\,h^{\hat\rho}$ and $\pi_{\mathrm{ns}}$ verifies as $\RP_3$ over the $V_t$ of A3, under the transcript of A3 built with the defender's identity.
+  \item $\mathsf{Sunk}(\hat\rho,j,(c_t,\sigma_t)_{t<\ell_j})$: accept iff $B_i=g\,h^{\hat\rho}$; $j<m$; exactly $\ell_j$ pairs are given; $c_0<c_1<\cdots<c_{\ell_j-1}<N$; ship $j$ is not already announced sunk; $i\in\{c_t\}$; every $c_t\in S$; and $C_{j,c_t}=g\,h^{\sigma_t}$ for every $t$. On acceptance mark $j$ sunk.
+\end{enumerate}
+An accepted $\mathsf{Hit}$ or $\mathsf{Sunk}$ counts as a verified hit.
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-play}
+In zkb-core \code{answers.rs}, the state updates are \code{BoardShots::register} and \code{ResponderSecrets::register}; A1--A3 are \code{answer_shot}, with \code{not_sunk_transcript}, \code{BoardShots::not_sunk_commitments} ($V_t$), \code{ShotAnswer::encode} and \code{ShotAnswer::decode} for the wire format; C1--C3 are \code{verify_answer}. Marking a ship sunk (A2, C3) is \code{BoardShots::mark_sunk}, called from \code{Game::answer_shot} and \code{Game::accept_answer}. Turn handling is in \code{game.rs}, \code{Game::fire_shot}, \code{Game::receive_shot}, \code{Game::answer_shot} and \code{Game::accept_answer}.
+\end{remark}
+
+A hit answer has $\nu$ values in $3$ bits, so $3\nu$ slots pad to $N'=4$, $8$ or $16$ for $\nu=1$, $2$ or $3\le\nu\le5$. The range proof is then $416$, $480$ or $544$ bytes, and with the opening the cryptographic payload of a hit is $448$, $512$ or at most $576$ bytes. A miss is one 32-byte scalar. A sink announcement carries $32+32\ell_j$ bytes of scalars, between $96$ and $192$, and no range proof. The number $\nu$ of unsunk ships is public, so the length of a hit answer reveals nothing new.
+
+\subsection{Correctness of answers and timely sinks}\label{sec:timely}
+\begin{lemma}[Completeness of play]\label{lem:play-complete}
+An honest defender's answers are accepted, except when a range-proof challenge is zero, and each is $\Out_F(S,i)$ for its fleet $F$.
+\end{lemma}
+\begin{proof}
+$B_i=\Com(b_i;\bar\rho_i)$, so C1 and the first check of C2 and C3 hold. In A2, $h_j=\ell_j$ means every cell of $j$ is in $S$, so the openings $\sigma_c$ satisfy C3 and $j$ was not announced before, since it was not complete before this shot. In A3 the covering ship $j$ has $h_j<\ell_j$, and every other unsunk ship $k$ has $h_k<\ell_k$ because an honest defender announces each ship on the shot that completes it; so every value lies in $[8-\ell_k,8)$, and Lemma~\ref{lem:rp}(a) applies. The case distinction of A1--A3 is Definition~\ref{def:out}.
+\end{proof}
+
+The next lemma is the deterministic core of soundness. It says that once the defender's commitments are pinned to a legal fleet, every accepted answer is the ideal one, unless the answers themselves expose a discrete logarithm relation.
+
+\begin{lemma}[Consistency]\label{lem:consistency}
+Let $F$ be a legal fleet with encoding $s$ and let $(s_{j,i},\rho_{j,i})$ be openings of the defender's $C_{j,i}$. Consider a sequence of answers accepted by Construction~\ref{con:check}, and suppose that for every accepted $\mathsf{Hit}$ we are given openings of its commitments $V_t$ with values in $[0,8)$. Then from these data one can compute either a nontrivial discrete logarithm relation between $g$ and $h$, or a proof that the following hold after every turn: the set of ships announced sunk is $\{j:\cells_F(j)\subseteq S\}$, and every accepted answer equals $\Out_F(S,i)$ for the shot set $S$ before it.
+\end{lemma}
+\begin{proof}
+By induction on the turns; initially $S=\varnothing$ and no ship is sunk. Assume the invariant before the shot at $i$, and let $h_k$ be the hit counts under $F$ after registering $i$. By~\eqref{eq:hom}, $B_i$ opens to $(b_i,\bar\rho_i)$, $C_{k,c}$ to $(s_{k,c},\rho_{k,c})$ and $V_t$ to $(h_{k_t}+8-\ell_{k_t},\eta_{k_t})$. Whenever the answer or the given data supply an opening of one of these elements with a different value, Lemma~\ref{lem:binding} gives a relation, so assume they do not.
+
+Accepted $\mathsf{Miss}$: C1 gives the opening $(0,\hat\rho)$ of $B_i$, so $b_i=0$, and $\Out_F(S,i)=\mathsf{Miss}$. No ship gains a hit and the invariant persists.
+
+Accepted $\mathsf{Hit}$: C2 gives the opening $(1,\hat\rho)$ of $B_i$, so $b_i=1$ and exactly one ship $j$ covers $i$. Every other ship $k$ has the same hit count as before. Ship $j$ was not complete before this shot, since it has a cell $i\notin S$, so by the invariant it is not announced sunk and is among the $k_t$. The given opening of its $V_t$ has value in $[0,8)$, hence $h_j+8-\ell_j\in[0,8)$ and $h_j<\ell_j$: the shot does not complete $j$, and $\Out_F(S,i)=\mathsf{Hit}$. No ship becomes complete and none is announced, so the invariant persists.
+
+Accepted $\mathsf{Sunk}(j',(c_t,\sigma_t))$: C3 gives openings $(1,\sigma_t)$ of $C_{j',c_t}$ for $\ell_{j'}$ distinct cells, so $s_{j',c_t}=1$ for all of them. Ship $j'$ covers exactly $\ell_{j'}$ cells under $F$, so $\{c_t\}=\cells_F(j')$. All $c_t$ lie in $S\cup\{i\}$ after registering, and $i$ is among them, so $j'$ covers $i$ and is complete after this shot. It was not announced before (C3), so by the invariant it was not complete before. Hence $\Out_F(S,i)=\mathsf{Sunk}(j',\cells_F(j'))$. The only ship that becomes complete is $j'$, which is the one announced, and the invariant persists.
+\end{proof}
+
+Lemma~\ref{lem:consistency} has two consequences. First, a sink announcement needs no proof about the other ships. A shot changes the hit count of at most one ship, because $b_i\le1$: a miss changes none, and a sink at $i$ opens $C_{j,i}$ to $1$, so every other ship has $s_{k,i}=0$. The invariant that every unsunk ship has $h_k<\ell_k$, last certified by a range proof at the previous plain hit or trivially true at the start, is therefore preserved by misses and sinks. Second, a delayed sink announcement is detected on the turn it occurs. If the shot at $i$ completes ship $j$, then a $\mathsf{Miss}$ would open $B_i$ to $0$, a $\mathsf{Sunk}$ for another ship $k$ would open $C_{k,i}$ to $1$ although $s_{k,i}=0$, and a $\mathsf{Hit}$ would carry a range proof for $V_t$ of value $h_j+8-\ell_j=8\notin[0,8)$, since $j$ is still unsunk. By Theorem~\ref{thm:soundness} each of these is accepted only with negligible probability. The defender must announce $j$ on that turn. The verifier thereby learns that the ship sank on the correct turn without learning which ship a non-sinking shot hit; tracking only the running hit count, as the Circom design does~\cite{battlezips}, does not pin down when each ship sank.
+
+\subsection{End of the game}\label{sec:end}
+Turns strictly alternate: after every answer the defender becomes the next shooter, whether the shot hit or missed. A shot must name a cell on the board that has not been shot before; anything else is rejected. The defender registers the shot in its public and private state before answering. The first player to collect $T$ verified hits wins: the shooter finishes when it accepts its $T$-th verified hit, and the defender finishes when it sends the answer that concedes its $T$-th hit, which is the final message. By Lemma~\ref{lem:consistency} the $T$-th hit is always the sink of the last ship, and the shooter checks that every ship has been announced. When the game ends, each player erases its own secrets. The fleet is never revealed.
+
+\section{The no-touch variant}\label{sec:notouch}
+Some rule sets forbid ships from touching, diagonals included. Write $\mathcal N(i)$ for the on-board cells among the eight neighbours of $i$. For each ship $j$ and cell $i$ define
+\[
+  y_{j,i}=255\,(1-s_{j,i})-\sum_{i'\in\mathcal N(i)}\bigl(b_{i'}-s_{j,i'}\bigr).
+\]
+For a fleet satisfying (R1)--(R5), $b_{i'}-s_{j,i'}=\sum_{k\ne j}s_{k,i'}\in\{0,1\}$ counts other ships at $i'$, so the sum is an integer in $[0,8]$.
+
+\begin{construction}[No-touch proof]\label{con:notouch}
+Both parties compute, for $j\in[m]$ and $i\in[N]$ in ship-major order,
+\[
+  Y_{j,i}=g^{255}\,C_{j,i}^{-255}\prod_{i'\in\mathcal N(i)}\bigl(B_{i'}\,C_{j,i'}^{-1}\bigr)^{-1},
+\]
+which by~\eqref{eq:hom} commits to $y_{j,i}$ with blinder $-255\rho_{j,i}-\sum_{i'\in\mathcal N(i)}(\bar\rho_{i'}-\rho_{j,i'})$. Immediately after $\pi_{\mathrm{bit}}$, on the same setup transcript, the prover runs $\RP_8$ over the $mN$ commitments $Y_{j,i}$, obtaining $\pi_{\mathrm{nt}}$, and appends it to the setup message. The verifier recomputes the $Y_{j,i}$ and verifies $\pi_{\mathrm{nt}}$ on the transcript after $\pi_{\mathrm{bit}}$.
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-notouch}
+zkb-core \code{setup.rs}: \code{no_touch_commitments} ($Y_{j,i}$), the \code{Rules::NoTouch} branches of \code{prove_witness} and \code{verify}, constants \code{NO_TOUCH_M} $=255$ and \code{NO_TOUCH_BITS} $=8$; neighbours in \code{fleet.rs}, \code{neighbours}.
+\end{remark}
+
+\begin{lemma}\label{lem:notouch}
+Let $(s,o)$ satisfy (R1)--(R5). Then $y_{j,i}\in[0,256)$ in $\Z_p$ for all $j,i$ if and only if no cell of one ship is a neighbour of a cell of another.
+\end{lemma}
+\begin{proof}
+Let $\chi_{j,i}\in[0,8]$ be the number of neighbours of $i$ occupied by ships other than $j$. If $s_{j,i}=0$, then $y_{j,i}=255-\chi_{j,i}\in[247,255]$. If $s_{j,i}=1$, then $y_{j,i}=-\chi_{j,i}$, an integer in $[-8,0]$; the residues of $-8,\ldots,-1$ are at least $p-8$, so $y_{j,i}\in[0,256)$ iff $\chi_{j,i}=0$. Hence all $y_{j,i}$ are in range iff no occupied cell of any ship has a neighbour occupied by another ship.
+\end{proof}
+
+The extra proof ranges over the $mN=500$ values $y_{j,i}$ in $8$ bits; $4000$ slots pad to $N'=4096$, giving $4+2\cdot12=28$ group elements and $5$ scalars, $1{,}056$ bytes, so the no-touch setup message is $20{,}544$ bytes. A smaller constant would also do: $15(1-s_{j,i})$ with $4$ bits gives $2048$ slots and $26$ group elements. The implementation uses $255$ and $8$ bits. Play is unchanged, and the security proofs carry over: Lemma~\ref{lem:rp} applies to $\pi_{\mathrm{nt}}$, Lemma~\ref{lem:setup}(b) extracts the no-touch condition through Lemma~\ref{lem:notouch}, and $\pi_{\mathrm{nt}}$ is simulated in the privacy proof like $\pi_{\mathrm{bit}}$.
+
+\section{Session layer}\label{sec:session}
+The cryptographic protocol runs inside a session that fixes identities, roles, the order of messages and the session identifier. Each player's identity $\id$ is a 32-byte Ed25519 verifying key~\cite{ed25519}.
+
+\begin{construction}[Session]\label{con:session}
+\begin{enumerate}[label=S\arabic*.]
+  \item Hello. Each player sends $\mathrm{version}\,\|\,\mathrm{params\_id}\,\|\,\id\,\|\,\mathrm{nonce}\,\|\,\mathrm{sig}$ (162 bytes): version $1$ (16 bits), a fresh 32-byte nonce, and an Ed25519 signature over the label \code{zkbattleship/reference/v1/hello} followed by the preceding 98 bytes. The receiver rejects a wrong version or $\mathrm{params\_id}$, verifies the signature strictly, and accepts the key only if an application policy authenticates it. Equal keys are rejected.
+  \item Roles. $A$ is the player with the lexicographically lower key, $B$ the other.
+  \item Session identifier. With $\mathsf H_{\textit{lab}}(\cdot)=\text{SHA-512/256}(\textit{lab}\,\|\,\cdot)$, where \textit{lab} is the label \code{zkbattleship/reference/v1/}\textit{name} for the given \textit{name},
+  \[
+    \sid=\mathsf H_{\mathrm{sid}}\bigl(\mathrm{params\_id}\,\|\,\id_A\,\|\,\mathrm{nonce}_A\,\|\,\id_B\,\|\,\mathrm{nonce}_B\bigr),
+  \]
+  and the genesis hash, at chain position $0$, is $\mathsf H_{\mathrm{genesis}}(\mathrm{Hello}_A\,\|\,\mathrm{Hello}_B)$.
+  \item Frames. Every later message is a frame: a 78-byte header
+  \[
+    \sid\,\|\,\mathrm{role}\,\|\,\mathrm{seq}\,\|\,\mathrm{type}\,\|\,\mathrm{prev}\,\|\,\mathrm{len}\qquad(32,1,8,1,32,4\text{ bytes}),
+  \]
+  the payload, and a 64-byte Ed25519 signature over the label \code{zkbattleship/reference/v1/frame-sign}, the header and the payload. A frame is accepted at chain position $k+1$ only if it carries the session's $\sid$, $\mathrm{seq}=k+1$ and $\mathrm{prev}$ equal to the hash at position $k$, which is the genesis hash for $k=0$ and $\mathsf H_{\mathrm{frame}}(\mathrm{frame}_k)$ of the whole signed frame otherwise, has a valid strict signature by the peer, and carries the peer's role byte. Frames are at most 32 KiB. Integers are little-endian; the role byte is $0$ for $A$ and $1$ for $B$; the types are Commit $1$, CoinCommit $2$, CoinNonce $3$, CoinReveal $4$, Shot $5$, Answer $6$, Resign $7$.
+  \item Order. $A$ sends its setup message (type Commit). $B$ sends its setup message only after $A$'s has verified. Then the coin flip: $A$ sends $\mathsf H_{\mathrm{coin\text{-}commit}}(\sid\,\|\,r_A)$, $B$ sends $r_B$, and $A$ reveals $r_A$, which must match. The first shooter is $A$ if the low bit of the first byte of $\mathsf H_{\mathrm{first\text{-}mover}}(\sid\,\|\,r_A\,\|\,r_B)$ is $0$ and $B$ otherwise. Then shots (one byte, the cell index) and answers alternate (Section~\ref{sec:end}). A player may resign only at a position where it is the expected sender.
+  \item Proof contexts. A setup message is proved and verified with $\id_P$ the sender's key and the session's $\sid$; a not-sunk proof with the defender's key, $\sid$, the shot count and the cell.
+  \item Errors. A validly signed, chain-extending frame with invalid content is attributable: the session aborts, the frame is kept as evidence, and secrets are erased. A frame that is malformed (unknown type, a payload length its type never allows, or over 32 KiB) or fails the chain or signature checks is ignored; the structural checks run before the signature check. Silence is not represented.
+\end{enumerate}
+\end{construction}
+
+\begin{remark}[Implementation]\label{rem:impl-session}
+zkb-session: \code{hello.rs} (\code{Hello::create}, \code{check_hello}, \code{complete_bootstrap}; S1--S3), \code{frame.rs} (\code{SignedFrame::craft}, \code{SignedFrame::authenticate}, \code{frame_hash}; S4), \code{coin.rs} (\code{coin_commit}, \code{first_mover}; S5), \code{codec.rs} (\code{MessageType::check_payload}), \code{state.rs} (\code{Session::produce}, \code{Session::accept}; S5--S7).
+\end{remark}
+
+Identities enter Fiat--Shamir for three reasons. A setup message verifies only under its sender's key, so $B$ cannot submit $A$'s setup message as its own; a copied board would let $B$ answer every shot by replaying $A$'s answers at the same cells. A not-sunk proof is bound to the defender, the session, the shot count and the cell, so it cannot be replayed in another session, by the other player, or on another turn. And the opponent's identity enters through $\sid$, which hashes both keys and both nonces, so a proof from one pairing is useless in any other. The coin flip runs only after both setups verify and is never derived from setup bytes, because whoever chooses those last could grind the outcome. $A$ can abort after seeing $r_B$; this is the last-reveal option of commit-and-reveal coin flipping~\cite{blum-coin}, and Section~\ref{sec:limitations} discusses aborts.
+
+\section{Security}\label{sec:security}
+\subsection{Soundness}\label{sec:soundness}
+\begin{definition}[Soundness experiment]\label{def:sound-exp}
+The adversary $\mathcal A$ plays player $\mathsf P^\ast$ against an honest player $\mathsf P$, who uses an arbitrary legal fleet and arbitrary shots, which $\mathcal A$ may choose. All Fiat--Shamir challenges and the hashed generators come from random oracles, and at most $Q$ oracle queries are made in total, by $\mathcal A$ and by $\mathsf P$. Let $\mathsf{Acc}$ be the event that $\mathsf P$ accepts $\mathsf P^\ast$'s setup message, and let $\mathsf{Bad}$ be the event that $\mathsf{Acc}$ holds and there is no legal fleet $F$ such that every answer $\mathsf P$ accepts from $\mathsf P^\ast$ equals $\Out_F(S,i)$ for the shot set $S$ before it.
+\end{definition}
+
+$\mathsf{Bad}$ covers every way of cheating in one's own answers: committing to no legal fleet, denying a hit, claiming a hit on an empty cell, announcing a sink early, late, for the wrong ship or with the wrong cells, and changing the fleet during play.
+
+\begin{theorem}[Soundness]\label{thm:soundness}
+Let $\kappa_s$ and $\kappa_n$ be the knowledge errors of the interactive setup protocol (Lemma~\ref{lem:setup}(b)) and of $\RP_3$ (Lemma~\ref{lem:rp}(b)). There is an algorithm $\mathcal E$ that runs $\mathcal A$ in the experiment once, obtaining a real execution $R$, then reruns it an expected polynomial number of times, and outputs either a nontrivial discrete logarithm relation among the generators or, if $\mathsf P$ accepted $\mathsf P^\ast$'s setup in $R$, a legal fleet $F$ with openings of $\mathsf P^\ast$'s commitments $C_{j,i}$ such that every answer accepted in $R$ equals $\Out_F(S,i)$. Except with probability
+\[
+  \varepsilon_{\mathrm{snd}}=e_Q(\kappa_s)+T\,e_Q(\kappa_n)+(T+2)\frac{Q+1}{p},
+\]
+$\mathcal E$ succeeds in this sense whenever $\mathsf{Acc}$ holds in $R$. Consequently
+\[
+  \Pr[\mathsf{Bad}]\le\varepsilon_{\mathrm{snd}}+\Adv^{\mathrm{dlrel}}_{\mathcal E},
+\]
+which is negligible under the discrete logarithm assumption, and the fleet is determined by the setup alone.
+\end{theorem}
+\begin{proof}
+We first replace the batched range-proof verification by the unbatched one. $\mathsf P$ verifies at most $T+2$ range proofs from $\mathsf P^\ast$: $\pi_{\mathrm{bit}}$, possibly $\pi_{\mathrm{nt}}$, and one $\pi_{\mathrm{ns}}$ per accepted $\mathsf{Hit}$, of which there are at most $T$ because $\mathsf P$ stops after $T$ verified hits. By Lemma~\ref{lem:rp}(d), the probability that some batched check passes while its unbatched equations fail is at most $(T+2)(Q+1)/p$. From now on acceptance means unbatched acceptance.
+
+Let $\mathcal A'$ be the algorithm that runs the whole experiment, with $\mathsf P$ simulated honestly inside it and all oracle queries of $\mathsf P$ and $\mathcal A$ forwarded, and outputs the transcript of $\mathsf P^\ast$'s messages. $\mathcal E$ runs $\mathcal A'$ once to obtain $R$. For the predicate $\Psi_0$ ``$\mathsf P^\ast$'s setup is accepted'' it applies Lemma~\ref{lem:tree} with the arities of Lemma~\ref{lem:setup}(b) and first path $R$. For each $t<T$ and the predicate $\Psi_t$ ``$\mathsf P^\ast$'s setup and its $t$-th $\mathsf{Hit}$ answer are accepted'' it applies Lemma~\ref{lem:tree} to the challenges of that $\pi_{\mathrm{ns}}$, with the arities of Lemma~\ref{lem:rp}(b) and first path $R$, whenever $R$ contains a $t$-th accepted $\mathsf{Hit}$. Each application treats the transcript of the corresponding proof as the Fiat--Shamir transcript of Lemma~\ref{lem:tree}; that each transcript starts from its own $\mathsf{Init}$ is irrelevant, since Lemma~\ref{lem:tree} forks only the challenges of the given proof and keeps everything that $\mathcal A'$ computed before the first of them. All trees therefore share the first path $R$. By Lemma~\ref{lem:tree} and a union bound, if $\mathsf{Acc}$ holds in $R$ then all trees are found except with probability $e_Q(\kappa_s)+T\,e_Q(\kappa_n)$.
+
+Suppose all trees are found. The setup tree and Lemma~\ref{lem:setup}(b) yield a relation or a legal fleet $F$ (under the rule set) with openings $(s_{j,i},\rho_{j,i})$ of $\mathsf P^\ast$'s commitments in $R$. Each not-sunk tree is rooted at $R$ and branches only below the challenges of its proof, so all its transcripts share the statement of that proof in $R$; Lemma~\ref{lem:rp}(b) yields a relation or openings of the commitments $V_t$ of the $t$-th $\mathsf{Hit}$ in $R$ with values in $[0,8)$. Lemma~\ref{lem:consistency} applied to $F$, the openings and the answers accepted in $R$ yields a relation or the conclusion that every accepted answer equals $\Out_F(S,i)$. In the second case $\mathsf{Bad}$ does not hold in $R$; so if $\mathsf{Bad}$ holds and all trees are found, $\mathcal E$ outputs a relation. This gives the bound on $\Pr[\mathsf{Bad}]$. The expected number of reruns is at most the sum over the $T+1$ applications of $\bar k+Q(\bar k-1)$, with $\bar k$ the product of the arities, which is polynomial in $Q$ for the fixed board. The setup tree depends only on $R$ up to the end of the setup, so $F$ is fixed when the setup is accepted.
+\end{proof}
+
+\begin{remark}
+For the standard board every arity is at most $4096$ and there are at most $31$ challenges per setup and $8$ per not-sunk proof, so $\kappa_s,\kappa_n<2^{-239}$. The product $\bar k$ of the arities is about $2^{51}$ for the standard setup ($2\cdot1024\cdot607\cdot3\cdot2\cdot7^{10}$), about $2^{108}$ for the no-touch setup, and at most about $2^{21}$ for a not-sunk proof ($16\cdot7\cdot3\cdot2\cdot7^4$), so under the standard rules $\mathcal E$ reruns $\mathcal A$ about $(Q+1)(2^{51}+T\cdot2^{21})$ times in expectation, and about $(Q+1)\,2^{108}$ times under the no-touch rules. The reduction is therefore asymptotic and gives no useful concrete bound against discrete logarithms in a group of about $2^{252}$ elements, as in every rewinding analysis of Fiat--Shamir Bulletproofs; tighter, straight-line bounds are known in the algebraic group model~\cite{ganesh}. Theorem~\ref{thm:soundness} does not rely on identity binding for extraction. Without it, $\mathsf P^\ast$ could reuse $\mathsf P$'s setup message and the theorem would hold with $\mathsf P$'s fleet; Section~\ref{sec:session} explains why the binding excludes that.
+\end{remark}
+
+\subsection{Privacy}\label{sec:privacy}
+\begin{definition}[Leakage]\label{def:leak}
+For a legal fleet $F$ and a sequence of distinct cells $i_0,i_1,\ldots,i_{u-1}$,
+\[
+  \Leak(F;i_0,\ldots,i_{u-1})=\bigl(\Out_F(\{i_0,\ldots,i_{t-1}\},i_t)\bigr)_{t<u}.
+\]
+It records hit or miss for every shot and, on a sink, the index of the sunk ship and its cell set. The number of unsunk ships, which fixes the length of a hit answer, and the end of the game are functions of it.
+\end{definition}
+
+\begin{definition}[Privacy experiment]\label{def:priv-exp}
+For an adversary $\mathcal A$ and $\gamma\in\{0,1\}$, $\Exp^{\mathrm{priv}}_{\mathcal A,\gamma}$ runs as follows. $\mathcal A$ outputs two legal fleets $F_0,F_1$ under the rule set. Player $\mathsf P$ runs the session honestly with fleet $F_\gamma$ and uniformly random blinders and prover randomness against $\mathcal A$, which controls the other player, and chooses the cells $\mathsf P$ shoots at; at most $Q$ oracle queries other than the programmed ones of the proof below are made in total, by $\mathcal A$ and by $\mathsf P$. Before $\mathsf P$ sends an answer to a shot at $i_u$, if $\Leak(F_0;i_0,\ldots,i_u)\ne\Leak(F_1;i_0,\ldots,i_u)$ the experiment stops. The output is $\mathcal A$'s view: its coins, its oracle answers, every message it received, and whether the experiment stopped.
+\end{definition}
+
+The stopping rule is a function of the public shot sequence and of $(F_0,F_1)$, so it is the same in both worlds. The experiment asks whether an opponent can distinguish two legal fleets that the game has not yet distinguished.
+
+\begin{theorem}[Privacy]\label{thm:privacy}
+For every adversary $\mathcal A$, computationally unbounded, in the experiment with at most $Q$ oracle queries, the outputs of $\Exp^{\mathrm{priv}}_{\mathcal A,0}$ and $\Exp^{\mathrm{priv}}_{\mathcal A,1}$ are at statistical distance at most $2\varepsilon_{\mathrm{zk}}$, where
+\[
+  \varepsilon_{\mathrm{zk}}=\frac{q_P(Q+q_P)+q_C}{p},\qquad q_P\le 43,\quad q_C\le 127,
+\]
+$q_P$ bounds the number of programmed challenges and $q_C$ the number of challenges in $\mathsf P$'s proofs. For $Q\le2^{100}$, $2\varepsilon_{\mathrm{zk}}<2^{-145}$. The bound uses no computational assumption.
+\end{theorem}
+\begin{proof}
+Fix $\gamma$. Hybrid $H^\gamma_0$ is the experiment. Hybrid $H^\gamma_1$ differs in two ways: the honest prover never aborts on a zero challenge, and every Fiat--Shamir proof that $\mathsf P$ sends is replaced by a simulated one. That is, the $\Sq$ messages and $\pi_{\mathrm{bit}}$ (and $\pi_{\mathrm{nt}}$) in the setup are produced by the simulator of Lemma~\ref{lem:setup}(c) from $(C_{j,i}),(O_j),(Q_{j,d}),(\lambda_j),(\delta_{j,d})$, and every $\pi_{\mathrm{ns}}$ by the simulator of Lemma~\ref{lem:rp}(c) from its commitments $V_t$, with the random oracle programmed at the challenges $c$ and $y,z,x$ of each range proof. The commitments, $\lambda_j$, $\delta_{j,d}$ and all openings are still computed honestly. Every simulated statement is true in world $\gamma$, because $\mathsf P$ is honest. The programmed challenges number at most $1+3+3+3\cdot12=43$, since $\mathsf P$ is honest and so answers at most $T-m=12$ shots with $\mathsf{Hit}$, and $\mathsf P$'s proofs contain at most $1+14+16+12\cdot8=127$ challenges. By Lemma~\ref{lem:fszk} and Lemma~\ref{lem:setup}(c), $H^\gamma_0$ and $H^\gamma_1$ are at distance at most $\varepsilon_{\mathrm{zk}}$.
+
+In $H^\gamma_1$, $\mathcal A$'s view is a fixed function of $\mathcal A$'s coins, the oracle, the simulators' coins, $\mathsf P$'s session randomness (nonces, coin, signing key), and the values
+\[
+  W_\gamma=\bigl((C_{j,i}),(O_j),(Q_{j,d}),(\lambda_j),(\delta_{j,d}),\text{the revealed }\bar\rho_i\text{ and }\sigma_c\bigr),
+\]
+computed from $F_\gamma$ and the uniform randomness $\varrho=((\rho_{j,i}),(\omega_j),(\theta_{j,d}))$. Simulated proofs depend only on their statements, which are functions of the commitments and the public shots; $\mathsf P$'s accept or abort decisions depend only on what it receives; signatures and the coin flip do not depend on the fleet; and which kind of answer $\mathsf P$ sends, and with how many values in its range proof, is determined by $\Leak$.
+
+Write $(s^\gamma,o^\gamma)$ for the encoding of $F_\gamma$ and $a^\gamma_{j,d}$ for its first moments. Define
+\[
+  \phi(\varrho)=\Bigl(\bigl(\rho_{j,i}+\xi(s^0_{j,i}-s^1_{j,i})\bigr),\ \bigl(\omega_j+\xi(o^0_j-o^1_j)\bigr),\ \bigl(\theta_{j,d}+\xi\bigl((a^0_{j,d})^2-(a^1_{j,d})^2\bigr)\bigr)\Bigr),
+\]
+a bijection by Lemma~\ref{lem:coupling}, so $\phi(\varrho)$ is uniform when $\varrho$ is. Couple the worlds by running world $1$ with randomness $\phi(\varrho)$ and world $0$ with $\varrho$, all other randomness shared. We show by induction over $\mathsf P$'s messages that $W_1(\phi(\varrho))$ and $W_0(\varrho)$ agree on every value sent before the experiment stops; then the two views are identical, and since $\phi(\varrho)$ is uniform, world $1$ is correctly distributed.
+\begin{itemize}[leftmargin=2em]
+  \item Commitments: by Lemma~\ref{lem:coupling}, $C_{j,i}$, $O_j$ and $Q_{j,d}$ coincide.
+  \item $\lambda_j=\sum_i\rho_{j,i}$ shifts by $\xi(\sum_is^0_{j,i}-\sum_is^1_{j,i})=\xi(\ell_j-\ell_j)=0$.
+  \item $\delta_{j,x}=\ell_jr'_{j,x}-\theta_{j,x}-K_j\omega_j$ with $r'_{j,x}=\sum_ix_i^2\rho_{j,i}$ shifts by
+  \[
+    \xi\Bigl[\bigl(\ell_je^0_{j,x}-(a^0_{j,x})^2-K_jo^0_j\bigr)-\bigl(\ell_je^1_{j,x}-(a^1_{j,x})^2-K_jo^1_j\bigr)\Bigr]=0,
+  \]
+  because both brackets vanish by~\eqref{eq:straight} for legal fleets. Likewise $\delta_{j,y}=\ell_jr'_{j,y}-\theta_{j,y}+K_j\omega_j$ shifts by $\xi[(\ell_je^0_{j,y}-(a^0_{j,y})^2+K_jo^0_j)-(\ell_je^1_{j,y}-(a^1_{j,y})^2+K_jo^1_j)]$, and $\ell_je_{j,y}-a_{j,y}^2+K_jo_j=K_j$ for both fleets, so the shift is $0$.
+  \item An opening $\bar\rho_i=\sum_j\rho_{j,i}$ for a shot at $i$ shifts by $\xi(b^0_i-b^1_i)$, which is $0$ because the experiment has not stopped, so the shot is a hit in both fleets or a miss in both.
+  \item The openings $\sigma_c=\rho_{j,c}$ of a sink of ship $j$ shift by $\xi(s^0_{j,c}-s^1_{j,c})$ for $c\in\cells(j)$, which is $0$ because both fleets announce the same ship with the same cells, so $s^0_{j,c}=s^1_{j,c}=1$.
+\end{itemize}
+Hence $H^0_1$ and $H^1_1$ are identically distributed, and the triangle inequality gives the bound. The numerical bound follows from $43\cdot(2^{100}+43)+127<2^{106}$ and $p>2^{252}$. Under the no-touch rules the argument is the same, with $\pi_{\mathrm{nt}}$ simulated from the $Y_{j,i}$.
+\end{proof}
+
+\begin{remark}
+The theorem covers the protocol with ideal randomness. Ship lengths, the rule set and the order of ships are public, as in the physical game. The index $j$ of a sunk ship distinguishes the two ships of length $3$, and the cell set of a sunk ship shows how earlier hits divide between it and its neighbours. Unhit cells stay hidden after the game ends.
+\end{remark}
+
+\subsection{Randomness in the implementation}\label{sec:randomness}
+\begin{remark}[Deployed randomness]\label{rem:nonces}
+The blinders $\rho_{j,i}$ are supplied by the caller; the command-line client draws them from the operating system's generator as 64 bytes reduced modulo $p$. All other prover randomness comes from Merlin transcript generators. In the setup, the generator starts from a transcript with the setup label, $\pp$, the prover identity and $\sid$, is rekeyed with the witness (the 15-byte fleet description and the 16,000 bytes of $\rho$), and is finalized with 32 bytes from the operating system; it produces $\omega_j$, $\theta_{j,d}$, the $\Sq$ nonces and all randomness of $\pi_{\mathrm{bit}}$ and $\pi_{\mathrm{nt}}$. For answers, a 32-byte seed drawn from the session's generator when the setup message is sent is absorbed into a Merlin transcript labelled \code{zkbattleship/paper/v1/answer-rng} (label \code{seed}), which serves as a generator by squeezing with label \code{rng}. For every answer, before its kind is decided, the defender builds a transcript labelled \code{zkbattleship/paper/v1/answer-hedge} that absorbs the shot count, rekeys it with the 500 ship bits and the five hit blinders $\eta_j$, and finalizes it with 32 bytes squeezed from the seeded generator, which therefore advances once per answer. Only a $\mathsf{Hit}$ uses the result, as the randomness of its not-sunk proof. No fresh operating-system entropy enters an individual answer, so the not-sunk nonces are a deterministic function of the per-session seed, the shot count and the witness. The deployed nonces are therefore outputs of a keyed STROBE construction over Keccak-$f$ with at most 256 bits of entropy each, and the privacy of the deployment is computational: Theorem~\ref{thm:privacy} holds for it up to the advantage of distinguishing these outputs from uniform. Implemented in zkb-core \code{setup.rs}, \code{prove_witness}, and \code{game.rs}, \code{SeededRng} and \code{Game::answer_shot}, with \code{ResponderSecrets::rekey} in \code{answers.rs}.
+\end{remark}
+
+\section{Costs}\label{sec:costs}
+Table~\ref{tab:profile} sets the cost profile against the SNARK-and-contract architecture, with our figures for the standard board on ristretto255 with 32-byte encodings, derived from operation counts and verified with our implementation.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{6.0cm}>{\raggedright\arraybackslash}p{6.0cm}@{}}
+\toprule
+Criterion & SNARK and smart contract & This work\\
+\midrule
+Trust assumptions & Circuit-specific (Groth16) or universal trusted setup, chain consensus and liveness & Discrete logarithm, random oracle\\
+Setup artifacts & Proving and verifying keys per circuit, deployed verifier contract & Two group generators and Bulletproofs generators, no trusted setup\\
+Board commitment & Hash plus board SNARK, in one transaction & 559 group elements and 50 scalars (19.5 KB), in one message\\
+Per shot, miss & Shot SNARK plus transaction & One 32-byte scalar\\
+Per shot, hit & Shot SNARK plus transaction & At most 576 bytes (a 32-byte opening and one aggregated range proof of 544 bytes)\\
+Per-turn latency & SNARK proving plus block confirmation (12-second slots on Ethereum) & One network round trip, proving and verification in milliseconds\\
+Per-ship sinking & Not proved, the contract counts hits and ends the game at 17 & Proved on the turn the ship sinks\\
+On-chain state & Game contract updated every turn & None\\
+\bottomrule
+\end{tabular}
+\caption{Cost profile of the protocol against SNARK-based on-chain Battleship.}
+\label{tab:profile}
+\end{table}
+
+\paragraph{Message sizes.}
+Table~\ref{tab:sizes} lists every message. The cryptographic payload is the message without the answer tag and the index bytes of a sink announcement. Answers add a 1-byte tag, and a sink announcement also carries the ship index and its $\ell_j$ cell indices, one byte each; every message after the Hello travels in a signed frame that adds a 78-byte header and a 64-byte signature, 142 bytes in all. KB means 1000 bytes.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Message & Cryptographic payload & Message & Signed frame\\
+\midrule
+Hello (unframed) & n/a & 162 & 162\\
+Setup, standard & 19,488 & 19,488 & 19,630\\
+Setup, no-touch & 20,544 & 20,544 & 20,686\\
+Coin commit, nonce, reveal & 32 & 32 & 174\\
+Shot & 1 & 1 & 143\\
+Miss & 32 & 33 & 175\\
+Hit, 3 to 5 unsunk ships & 576 & 577 & 719\\
+Hit, 2 unsunk ships & 512 & 513 & 655\\
+Hit, 1 unsunk ship & 448 & 449 & 591\\
+Sink, length $5$, $4$, $3$, $2$ & 192, 160, 128, 96 & 199, 166, 133, 100 & 341, 308, 275, 242\\
+\bottomrule
+\end{tabular}
+\caption{Message sizes in bytes.}
+\label{tab:sizes}
+\end{table}
+
+\paragraph{Timings.}
+All single-operation timings are for one thread pinned to one performance core of an Intel Core i7-14700K (Linux, frequency governor \code{powersave} with turbo enabled, Rust 1.89 in release mode with overflow checks, curve25519-dalek 4.1.3, no CPU-specific compilation flags). Each call is timed with a monotonic clock, one sample per call, after 20 discarded warm-up iterations, and we report the nearest-rank median and 95th percentile. The setup is timed over 200 iterations cycling through 20 random fleets with fixed blinders per fleet; proving covers computing all commitments, the $\Sq$ instances and the aggregated range proof from a fixed witness, and verification covers decoding and verifying the received bytes. Answers are timed over 1000 iterations per answer shape, cycling in shuffled order through board states built once for each of 4 random fleets; producing includes encoding, and verifying excludes decoding. Generator hashing and fixed-base tables are built before timing; their one-time cost is 12.8\,ms for the standard rules and 46.8\,ms for the no-touch rules (median of 20 fresh processes).
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Operation & Median & 95th percentile & Samples\\
+\midrule
+Setup, prove (standard) & 76.8\,ms & 79.7\,ms & 200\\
+Setup, decode and verify (standard) & 15.0\,ms & 15.3\,ms & 200\\
+Setup, verify only (standard) & 13.4\,ms & 13.7\,ms & 200\\
+Setup, prove (no-touch) & 351\,ms & 372\,ms & 200\\
+Setup, decode and verify (no-touch) & 46.0\,ms & 49.1\,ms & 200\\
+Hit with 5 unsunk ships, produce & 1.49\,ms & 1.59\,ms & 1000\\
+Hit with 5 unsunk ships, verify & 0.41\,ms & 0.44\,ms & 1000\\
+Hit with 1 unsunk ship, produce / verify & 0.50 / 0.18\,ms & 0.55 / 0.20\,ms & 1000\\
+Miss, produce & 0.1\,$\mu$s & 0.1\,$\mu$s & 1000\\
+Miss, verify & 18.0\,$\mu$s & 18.5\,$\mu$s & 1000\\
+Sink of length 5, verify & 0.11\,ms & 0.11\,ms & 1000\\
+\bottomrule
+\end{tabular}
+\caption{Single-thread timings on one core of an Intel i7-14700K.}
+\label{tab:timings}
+\end{table}
+
+Table~\ref{tab:timings} gives the results. Proving legality takes 77\,ms and checking it 15\,ms, including the aggregation of the 605-value range proof. A hit is answered in 1.5\,ms and checked in 0.4\,ms, and a miss is produced and checked in microseconds. Producing a miss copies one scalar; producing a sink announcement takes under a microsecond, and checking one takes 54 to 107\,$\mu$s. Per turn, checking a miss costs one exponentiation and checking a sink $\ell_j+1$ exponentiations, one per opening; a hit costs one aggregated range proof over at most $16$ slots on each side. The signed standard setup frame of 19,630 bytes is 14 TCP segments at a 1,448-byte maximum segment size.
+
+The timings were measured on the build recorded in \code{bench/results/p0-20260925T175219Z}. It lacks three later changes: a shape check on sink announcements, the absorption of $a$ and $b$ into the verifier's copy of the transcript before the batching weight $c$ is drawn (Construction~\ref{con:rp}), and a search for the ship covering a hit cell that is constant-time across ships, where the measured build exited early. An interleaved A/B benchmark of the hit path before and after the constant-time change, run on one pinned core of the same machine under heavy unrelated load, showed no measurable difference: the minimum time to answer a hit was about 1.5\,ms and the minimum time to check one about 0.4\,ms in both builds, and the medians varied with the load and overlapped between the builds. The sizes were re-verified on the current code.
+
+\paragraph{Whole games.}
+In complete games played in one process through the real session layer (signed frames, coin flip, setup proofs, answers), 30 games per shooting strategy, a player's computation, summed over the wall-clock durations of its own session calls, has median 119.8\,ms (range 112.0 to 136.2\,ms over 60 player-games with a hunt-and-target shooter), of which 95.6\,ms is the setup. The bytes each player sends, counted as signed frames and excluding its 162-byte Hello, have median 43,012 bytes and maximum 49,012 bytes with the hunt-and-target shooter, and maximum 58,411 bytes over all 180 player-games with three strategies (hunt-and-target, random, sweep); the payloads alone are 27.7 to 29.6 KB at the median. Every frame one player sends is received by the other, so the traffic of a whole game is the sum of both players' figures. Under the standard rules no player can send more than
+\[
+  162+19{,}630+2\cdot174+100\cdot143+83\cdot175+12\cdot719+1{,}441=59{,}034
+\]
+bytes in a completed game, Hello included: one setup, at most two coin messages, at most 100 shots, and at most 100 answers of which at most 17 are hits, 5 of them sinks totalling 1,441 bytes. Each player therefore sends under 60 KB. Under the no-touch rules the measured maximum is 59,657 bytes.
+
+For networked games, two player threads communicate over TCP on the loopback interface with \code{TCP_NODELAY}, through a proxy with two threads per direction that delays every chunk by half the round-trip time in each direction; the six threads run restricted to six distinct performance cores, 5 games per setting with a hunt-and-target shooter, and the Hello exchange is not timed. At a 50\,ms round-trip time a turn, from firing a shot to having verified the answer, takes 50.8\,ms at the median (95th percentile 56.5\,ms, 494 turns in 5 games), and a whole game, including both setups and the coin flip, takes 2.86\,s at the median (range 2.52 to 3.48\,s over 10 player records). The turn is thus one round trip plus about a millisecond of work.
+
+\paragraph{Baselines.}
+A Groth16 proof is a few hundred bytes (256 bytes uncompressed for BattleZips) with a constant-time verifier, so a single shot SNARK is smaller than our 576-byte hit answer, and our 19.5 KB setup is larger than a hash plus a SNARK. Latency is what decides whether the game is playable. We ran BattleZips-Circom~\cite{battlezips} (circom 2.2.3, snarkjs 0.4.27 on Node 16, unpinned on all 28 hardware threads of the same machine). A shot proof takes 461 to 468\,ms with snarkjs (480 to 490\,ms including witness generation, 20 samples each, and 99\,ms with rapidsnark), against our 1.5\,ms on one core; the off-chain verification takes 0.22\,s (100 samples); and a turn costs about 350k gas, with medians of 356,157 gas for a hit and 332,863 for a miss over 99 turns in 3 scripted games on Hardhat. Every proof must also be confirmed by the chain before the next move. The proving key must be downloaded first. We also ran the RISC Zero implementation of Ghazi~\cite{ghazi} (risc0-zkvm 3.0.5, 28 threads, 5 repetitions per case): a shot proof as a composite receipt takes 3.43 to 6.81\,s at the median depending on the number of earlier shots, with a 215.7 to 238.2 KiB seal, and a succinct receipt takes 9.07 to 12.69\,s and 217.4 KiB; verification takes about 10\,ms. The machine was loaded during this run, so these times are upper bounds; Ghazi reports 30 to 47\,s per shot on a laptop.
+
+\section{Limitations and future work}\label{sec:limitations}
+\paragraph{Abort fairness.}
+The protocol has no third party, ledger or escrow, so it cannot force a player who is about to lose to keep answering, and $A$ can abort the coin flip after seeing $r_B$. What it provides is attribution: every message is signed and chained, so a validly signed frame with invalid content is evidence against its sender that anyone can check from the transcript.
+
+\paragraph{Timeouts.}
+Silence cannot be attributed from a two-party transcript, so the session layer does not represent timeouts. An application that needs them must add a policy outside the protocol.
+
+\paragraph{Peer authentication.}
+The Hello proves possession of a signing key, and the session binds both keys into every proof, but whether a key belongs to the intended opponent is decided by an application policy. Binding keys to people or accounts is out of scope.
+
+\paragraph{Side channels.}
+Theorem~\ref{thm:privacy} is about message contents. An implementation must answer in time independent of which ship covers the shot cell, since timing could otherwise reveal which ship a plain hit struck.
+
+\paragraph{Wagered settlement.}
+A wagered game could settle its outcome on-chain, with funds distributed autonomously only after the game is decided. That requires a simulation-extractable variant of the proofs, so that a contract or third party can accept the transcript as evidence without the proofs being mauled; Theorem~\ref{thm:soundness} gives knowledge soundness for a single verifier. Results on the non-malleability of Fiat--Shamir Bulletproofs~\cite{ganesh} suggest a route. We leave this to future work. The same pattern of per-object commitments and geometry-derived constraints applies to other hidden-placement games.
+
+\begin{thebibliography}{99}
+\bibitem{afk}
+T.~Attema, S.~Fehr, and M.~Klo\ss.
+\newblock Fiat--Shamir transformation of multi-round interactive proofs.
+\newblock \emph{TCC}, 2022.
+
+\bibitem{aztec}
+Aztec Network.
+\newblock Zero knowledge gaming with BattleZips x Noir.
+\newblock \url{https://aztec.network/blog/zero-knowledge-gaming-with-battlezips-x-noir}, 2023.
+
+\bibitem{battlezips}
+BattleZips.
+\newblock BattleZips-Circom: Zero-knowledge arithmetic circuit implementation for on-chain Battleship game.
+\newblock Software, \url{https://github.com/BattleZips/BattleZips-Circom}, 2022.
+
+\bibitem{ed25519}
+D.~J.~Bernstein, N.~Duif, T.~Lange, P.~Schwabe, and B.-Y.~Yang.
+\newblock High-speed high-security signatures.
+\newblock \emph{Journal of Cryptographic Engineering}, 2(2), 2012.
+
+\bibitem{blum-coin}
+M.~Blum.
+\newblock Coin flipping by telephone: A protocol for solving impossible problems.
+\newblock \emph{ACM SIGACT News}, 15(1), 1983.
+
+\bibitem{bulletproofs}
+B.~B\"unz, J.~Bootle, D.~Boneh, A.~Poelstra, P.~Wuille, and G.~Maxwell.
+\newblock Bulletproofs: Short proofs for confidential transactions and more.
+\newblock \emph{IEEE Symposium on Security and Privacy}, pages 315--334, 2018.
+
+\bibitem{chaum-pedersen}
+D.~Chaum and T.~P.~Pedersen.
+\newblock Wallet databases with observers.
+\newblock \emph{CRYPTO}, LNCS 740, pages 89--105, 1992.
+
+\bibitem{rfc9496}
+H.~de~Valence, J.~Grigg, M.~Hamburg, I.~Lovecruft, G.~Tankersley, and F.~Valsorda.
+\newblock The ristretto255 and decaf448 groups.
+\newblock RFC 9496, 2023.
+
+\bibitem{merlin}
+H.~de~Valence.
+\newblock Merlin: composable proof transcripts for public-coin arguments of knowledge.
+\newblock Software, \url{https://merlin.cool}.
+
+\bibitem{fiat-shamir}
+A.~Fiat and A.~Shamir.
+\newblock How to prove yourself: Practical solutions to identification and signature problems.
+\newblock \emph{CRYPTO}, LNCS 263, pages 186--194, 1986.
+
+\bibitem{ganesh}
+C.~Ganesh, C.~Orlandi, M.~Pancholi, A.~Takahashi, and D.~Tschudi.
+\newblock Fiat--Shamir Bulletproofs are non-malleable (in the algebraic group model).
+\newblock \emph{EUROCRYPT}, 2022.
+
+\bibitem{ghazi}
+H.~Ghazi.
+\newblock Ledger-free trustless Battleship: Self-contained zero-knowledge shot proofs with public-history binding.
+\newblock Zenodo, \url{https://doi.org/10.5281/zenodo.21207531}, 2026.
+
+\bibitem{groth16}
+J.~Groth.
+\newblock On the size of pairing-based non-interactive arguments.
+\newblock \emph{EUROCRYPT}, LNCS 9666, pages 305--326, 2016.
+
+\bibitem{decaf}
+M.~Hamburg.
+\newblock Decaf: Eliminating cofactors through point compression.
+\newblock \emph{CRYPTO}, 2015.
+
+\bibitem{strobe}
+M.~Hamburg.
+\newblock The STROBE protocol framework.
+\newblock IACR ePrint 2017/003, 2017.
+
+\bibitem{pedersen}
+T.~P.~Pedersen.
+\newblock Non-interactive and information-theoretic secure verifiable secret sharing.
+\newblock \emph{CRYPTO}, LNCS 576, pages 129--140, 1991.
+
+\bibitem{tommymsz006}
+tommymsz006.
+\newblock zkbattleship-circuit: Zero-knowledge arithmetic circuit implementation for web-based Battleship game.
+\newblock Software, \url{https://github.com/tommymsz006/zkbattleship-circuit}, 2020.
+
+\bibitem{vara}
+Vara Network.
+\newblock ZK Battleship.
+\newblock Vara Wiki, \url{https://wiki.vara.network/docs/examples/Gaming/Battleship/zk-battleship}, n.d.
+\end{thebibliography}
+
+\end{document}
+''';
